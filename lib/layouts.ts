@@ -36,9 +36,9 @@ export type LayoutInput = { cells: Cell[]; slot: Rect; viewport: { w: number; h:
 
 /** Square size (as a share of a full square) for intensity levels 0–4. */
 export const LEVEL_SIZE = [0.3, 0.52, 0.7, 0.86, 1];
-const FUTURE_SIZE = 0.18;
+export const FUTURE_SIZE = 0.18;
 /** Fraction of each pitch that is gap. */
-const GAP = 0.2;
+export const GAP = 0.2;
 /** Seconds over which a layout's squares set off, in order. */
 const SPREAD = 0.55;
 /** Opacity for things pushed into the background. */

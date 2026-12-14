@@ -4,7 +4,7 @@
  * All lengths are fractions of the card's width.
  */
 import { num, plural } from "./format";
-import type { Rect } from "./layouts";
+import { FUTURE_SIZE, LEVEL_SIZE, type Rect } from "./layouts";
 import type { Wrap } from "./types";
 
 export const STORY = { width: 1080, height: 1920 } as const;
@@ -36,6 +36,10 @@ export function totalSize(total: string): number {
   return Math.min(52, ((1 - 2 * CARD.pad) * 100) / width);
 }
 
+/** A GitHub avatar at `size` px (demo avatars are data URIs and stay as they are). */
+export const avatarAt = (url: string, size: number) =>
+  url.startsWith("data:") ? url : `${url}${url.includes("?") ? "&" : "?"}s=${size}`;
+
 export type CardData = {
   login: string;
   avatarUrl: string;
@@ -48,8 +52,6 @@ export type CardData = {
   grid: number[];
 };
 
-const LEVEL_SIZE = [0.3, 0.52, 0.7, 0.86, 1];
-
 export function cardData(wrap: Wrap): CardData {
   const s = wrap.stats;
   const lead = new Date(Date.UTC(wrap.year, 0, 1)).getUTCDay();
@@ -57,7 +59,7 @@ export function cardData(wrap: Wrap): CardData {
   const grid = Array.from({ length: cells }, (_, i) => {
     const d = i - lead;
     if (d < 0 || d >= wrap.counts.length) return -1;
-    return d >= s.elapsedDays ? 0.18 : LEVEL_SIZE[wrap.levels[d]];
+    return d >= s.elapsedDays ? FUTURE_SIZE : LEVEL_SIZE[wrap.levels[d]];
   });
   return {
     login: wrap.user.login,

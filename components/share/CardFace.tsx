@@ -1,10 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 import type { CardData } from "@/lib/card";
-import { CARD, cardGridHeight, totalSize } from "@/lib/card";
+import { avatarAt, CARD, cardGridHeight, totalSize } from "@/lib/card";
 import type { Rect } from "@/lib/layouts";
-
-export const avatarAt = (url: string, size: number) =>
-  url.startsWith("data:") ? url : `${url}${url.includes("?") ? "&" : "?"}s=${size}`;
 
 const em = (fraction: number) => `${fraction * 100}em`;
 
