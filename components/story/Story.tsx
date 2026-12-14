@@ -1,6 +1,7 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { useReducedMotion } from "../useReducedMotion";
 import { useRouter } from "next/navigation";
 import {
   useCallback,
@@ -119,7 +120,7 @@ const avatarSrc = (url: string) => (url.startsWith("data:") ? url : `${url}${url
 
 export function Story({ deck, ctx }: { deck: SlideDef[]; ctx: StoryCtx }) {
   const router = useRouter();
-  const reduced = useReducedMotion() ?? false;
+  const reduced = useReducedMotion();
   const viewport = useViewport();
 
   const [{ index, from, first }, setNav] = useState({ index: 0, from: "right" as Side, first: deck[0].id });

@@ -1,6 +1,7 @@
 "use client";
 
-import { animate, motion, useReducedMotion, type Variants } from "framer-motion";
+import { animate, motion, type Variants } from "framer-motion";
+import { useReducedMotion } from "../useReducedMotion";
 import { useEffect, useRef, type ReactNode } from "react";
 import { num } from "@/lib/format";
 import type { Label } from "@/lib/layouts";

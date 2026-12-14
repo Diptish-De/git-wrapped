@@ -1,6 +1,7 @@
 "use client";
 
-import { useAnimationFrame, useReducedMotion } from "framer-motion";
+import { useAnimationFrame } from "framer-motion";
+import { useReducedMotion } from "../useReducedMotion";
 import { useCallback, useEffect, useImperativeHandle, useRef, type Ref } from "react";
 
 export type RippleHandle = {
