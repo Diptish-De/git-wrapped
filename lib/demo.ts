@@ -10,6 +10,7 @@
  *   sidequest      → lots of repos, no favourite
  *   secret         → top repo is private
  *   nocommits      → PRs and reviews only, no commits
+ * And two that fail like GitHub would (see lib/wrap.ts): missing… → not found, slowdown… → rate limited.
  */
 import type { RawRepoContribution, RawUser } from "./github";
 import { isoDate } from "./format";

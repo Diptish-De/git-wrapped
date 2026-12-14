@@ -20,7 +20,7 @@ export default function WrapPage({ params }: PageProps<"/u/[login]">) {
   return (
     <Suspense fallback={<div className="fixed inset-0 bg-plum" />}>
       {params.then(({ login }) => (
-        <StoryApp login={decodeURIComponent(login)} />
+        <StoryApp key={login} login={decodeURIComponent(login)} />
       ))}
     </Suspense>
   );

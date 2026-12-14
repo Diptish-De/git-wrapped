@@ -4,7 +4,7 @@
  */
 import { HOUR, LRU } from "./cache";
 import { demoUser } from "./demo";
-import { fetchUser, WrapError } from "./github";
+import { fetchUser, notFoundError, rateLimitedError, WrapError } from "./github";
 import { INVALID_LOGIN_MESSAGE, LOGIN_RE, normalizeLogin } from "./login";
 import { computeStats, levels, normalizeDays, todayUTC } from "./stats";
 import type { Wrap } from "./types";
@@ -34,13 +34,16 @@ async function load(login: string): Promise<Wrap> {
   const demo = isDemoMode();
   let raw;
   if (demo) {
+    // Stand-ins for GitHub's failures, so the error slides can be seen without a token.
+    if (/^missing/i.test(login)) throw notFoundError(login);
+    if (/^slowdown/i.test(login)) throw rateLimitedError(60);
     raw = demoUser(login, YEAR, today);
   } else {
     const token = process.env.GITHUB_TOKEN;
     if (!token) {
       throw new WrapError(
         "no_token",
-        "This app isn't connected to GitHub yet. Whoever runs it needs to set GITHUB_TOKEN.",
+        "This app isn’t connected to GitHub yet. Whoever runs it needs to set GITHUB_TOKEN.",
         503,
       );
     }

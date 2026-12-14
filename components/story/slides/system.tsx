@@ -88,8 +88,13 @@ function TryAgain({ initial }: { initial: string }) {
   );
 }
 
-export function errorSlide(err: StoryError, login: string): SlideDef {
+/**
+ * A wrong username gets a box to fix it. A hiccup (rate limit, GitHub or the network) gets a
+ * button to try the same one again. A missing token is for whoever runs the app: no retry helps.
+ */
+export function errorSlide(err: StoryError, login: string, retry: () => void): SlideDef {
   const lost = err.code === "not_found" || err.code === "invalid_login";
+  const transient = !lost && err.code !== "no_token";
   return {
     id: `error-${err.code}`,
     title: "Something went wrong",
@@ -103,10 +108,22 @@ export function errorSlide(err: StoryError, login: string): SlideDef {
             {err.message}
           </Item>
           <Item>
-            <TryAgain initial={err.code === "not_found" ? login : ""} />
-            <Link href="/" className="type-body underline underline-offset-4">
-              Back to the start
-            </Link>
+            {lost && <TryAgain initial={err.code === "not_found" ? login : ""} />}
+            {transient && (
+              <button
+                type="button"
+                onClick={retry}
+                data-no-nav
+                className="type-display mt-6 mb-5 h-14 bg-ink px-6 text-[1.15rem] text-paper"
+              >
+                Try again
+              </button>
+            )}
+            <div className={lost || transient ? "" : "mt-6"}>
+              <Link href="/" className="type-body underline underline-offset-4">
+                Back to the start
+              </Link>
+            </div>
           </Item>
         </Reveal>
       </Frame>

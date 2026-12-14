@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { buildCells } from "@/lib/cells";
 import type { Wrap, WrapErrorBody } from "@/lib/types";
 import { YEAR } from "@/lib/year";
@@ -14,8 +14,14 @@ type State = { status: "loading" } | { status: "ready"; wrap: Wrap } | { status:
 /** Long enough to watch the grid fill in, short enough not to feel like waiting. */
 const MIN_LOADING_MS = 1100;
 
+/** Key this by login: a different user starts again from the loading slide. */
 export function StoryApp({ login }: { login: string }) {
   const [state, setState] = useState<State>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => {
+    setState({ status: "loading" });
+    setAttempt((a) => a + 1);
+  }, []);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -41,11 +47,11 @@ export function StoryApp({ login }: { login: string }) {
         if ((err as Error).name === "AbortError") return;
         settle({
           status: "error",
-          error: { code: "network", message: "We couldn't reach the server. Check your connection and try again." },
+          error: { code: "network", message: "We couldn’t reach the server. Check your connection and try again." },
         });
       });
     return () => ctrl.abort();
-  }, [login]);
+  }, [login, attempt]);
 
   const wrap = state.status === "ready" ? state.wrap : null;
 
@@ -63,9 +69,9 @@ export function StoryApp({ login }: { login: string }) {
 
   const deck = useMemo(() => {
     if (state.status === "ready") return buildDeck(state.wrap);
-    if (state.status === "error") return [errorSlide(state.error, login)];
+    if (state.status === "error") return [errorSlide(state.error, login, retry)];
     return [loadingSlide];
-  }, [state, login]);
+  }, [state, login, retry]);
 
   return <Story deck={deck} ctx={ctx} />;
 }

@@ -122,7 +122,7 @@ export async function fetchUser(login: string, token: string): Promise<RawUser> 
       cache: "no-store",
     });
   } catch {
-    throw new WrapError("upstream", "GitHub didn't answer in time. Try again in a moment.", 504);
+    throw new WrapError("upstream", "GitHub didn’t answer in time. Try again in a moment.", 504);
   }
 
   const remaining = res.headers.get("x-ratelimit-remaining");
@@ -143,18 +143,11 @@ export async function fetchUser(login: string, token: string): Promise<RawUser> 
     (res.status === 403 && (remaining === "0" || /rate limit/i.test(body?.message ?? ""))) ||
     body?.errors?.some((e) => e.type === "RATE_LIMITED");
 
-  if (rateLimited) {
-    throw new WrapError(
-      "rate_limited",
-      "GitHub has asked us to slow down. Give it a few minutes and try again.",
-      429,
-      retryAfter,
-    );
-  }
+  if (rateLimited) throw rateLimitedError(retryAfter);
 
   if (res.status === 401) {
     console.error("[git-wrapped] GitHub rejected GITHUB_TOKEN (401).");
-    throw new WrapError("upstream", "We couldn't sign in to GitHub. Try again later.", 502);
+    throw new WrapError("upstream", "We couldn’t sign in to GitHub. Try again later.", 502);
   }
 
   if (!res.ok || !body) {
@@ -162,12 +155,17 @@ export async function fetchUser(login: string, token: string): Promise<RawUser> 
   }
 
   const user = body.data?.user;
-  if (!user || body.errors?.some((e) => e.type === "NOT_FOUND")) {
-    throw new WrapError(
-      "not_found",
-      `No GitHub user called @${login}. Check the spelling and try again.`,
-      404,
-    );
-  }
+  if (!user || body.errors?.some((e) => e.type === "NOT_FOUND")) throw notFoundError(login);
   return user;
 }
+
+export const notFoundError = (login: string) =>
+  new WrapError("not_found", `No GitHub user called @${login}. Check the spelling and try again.`, 404);
+
+export const rateLimitedError = (retryAfter?: number) =>
+  new WrapError(
+    "rate_limited",
+    "GitHub has asked us to slow down. Give it a few minutes and try again.",
+    429,
+    retryAfter,
+  );
