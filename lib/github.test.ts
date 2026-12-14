@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOGIN_RE, normalizeLogin } from "./github";
+import { LOGIN_RE, normalizeLogin } from "./login";
 
 describe("logins", () => {
   it("accepts real GitHub logins", () => {

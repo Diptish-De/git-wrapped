@@ -4,7 +4,8 @@
  */
 import { HOUR, LRU } from "./cache";
 import { demoUser } from "./demo";
-import { fetchUser, LOGIN_RE, normalizeLogin, WrapError } from "./github";
+import { fetchUser, WrapError } from "./github";
+import { INVALID_LOGIN_MESSAGE, LOGIN_RE, normalizeLogin } from "./login";
 import { computeStats, levels, normalizeDays, todayUTC } from "./stats";
 import type { Wrap } from "./types";
 import { YEAR } from "./year";
@@ -23,11 +24,7 @@ export function isDemoMode() {
 export function validateLogin(input: string) {
   const login = normalizeLogin(input);
   if (!LOGIN_RE.test(login)) {
-    throw new WrapError(
-      "invalid_login",
-      "That doesn't look like a GitHub username. They're letters, numbers and single hyphens.",
-      400,
-    );
+    throw new WrapError("invalid_login", INVALID_LOGIN_MESSAGE, 400);
   }
   return login;
 }

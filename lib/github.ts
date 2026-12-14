@@ -52,12 +52,7 @@ export class WrapError extends Error {
   }
 }
 
-/** GitHub logins: 1–39 chars, alphanumerics and single hyphens, no leading/trailing hyphen. */
-export const LOGIN_RE = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i;
-
-export function normalizeLogin(input: string) {
-  return input.trim().replace(/^@/, "").replace(/^https?:\/\/github\.com\//i, "").replace(/\/.*$/, "");
-}
+export { LOGIN_RE, normalizeLogin } from "./login";
 
 const QUERY = /* GraphQL */ `
   query ($login: String!, $from: DateTime!, $to: DateTime!) {
