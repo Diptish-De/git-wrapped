@@ -20,7 +20,7 @@ function RepoContent({ ctx }: SlideProps) {
   const repo = ctx.wrap!.stats.topRepo!;
   const share = pct(repo.share);
   const tail = repo.isPrivate
-    ? "We won't say which one. Your secret's safe with us."
+    ? "We won’t say which one. Your secret’s safe with us."
     : repo.language
       ? `Mostly ${repo.language}.${share >= 70 ? " You know what you like." : ""}`
       : share >= 70

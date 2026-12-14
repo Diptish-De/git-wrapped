@@ -64,7 +64,7 @@ function Actions({ login, year, onRestart }: { login: string; year: number; onRe
       : dl === "done"
         ? "Downloaded"
         : dl === "error"
-          ? "Couldn't make it. Try again"
+          ? "Couldn’t make it. Try again"
           : "Download image";
 
   const button =
@@ -106,7 +106,7 @@ function Actions({ login, year, onRestart }: { login: string; year: number; onRe
         </label>
       )}
       <p role="status" className="sr-only">
-        {dl === "done" ? "Image downloaded." : dl === "error" ? "The image couldn't be made. Try again." : ""}
+        {dl === "done" ? "Image downloaded." : dl === "error" ? "The image couldn’t be made. Try again." : ""}
         {copy === "done" ? "Link copied." : ""}
       </p>
     </div>

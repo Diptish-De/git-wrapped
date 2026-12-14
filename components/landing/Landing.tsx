@@ -43,7 +43,7 @@ export function Landing({ demo, initialLogin = "" }: { demo: boolean; initialLog
     e.preventDefault();
     const login = normalizeLogin(value);
     if (!login) {
-      setError("Type a GitHub username first. Yours, or a friend's.");
+      setError("Type a GitHub username first. Yours, or a friend’s.");
       input.current?.focus();
       return;
     }

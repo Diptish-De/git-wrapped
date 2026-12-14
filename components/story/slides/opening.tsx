@@ -75,7 +75,7 @@ function TotalContent({ ctx, layout }: SlideProps) {
             </Item>
             <Item as="p" className="type-body mt-3 max-w-[40ch] text-[1.1rem] sm:text-xl">
               {list ? `${list}.` : null}
-              {b.restricted > 0 ? ` Plus ${num(b.restricted)} in private repos we can't see.` : null}
+              {b.restricted > 0 ? ` Plus ${num(b.restricted)} in private repos we can’t see.` : null}
             </Item>
           </div>
         </Reveal>

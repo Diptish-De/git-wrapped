@@ -333,7 +333,7 @@ export function pickPersonality(s: PersonalityInput): Personality {
     return {
       id: "sprinter",
       name: "Sprinter",
-      line: "Long stretches of quiet, then you sprint like the building's on fire.",
+      line: "Long stretches of quiet, then you sprint like the building’s on fire.",
       reason: `Your busiest tenth of days did ${pct(s.topDaysShare)}% of the work.`,
     };
   }

@@ -11,4 +11,4 @@ export function normalizeLogin(input: string) {
 }
 
 export const INVALID_LOGIN_MESSAGE =
-  "That doesn't look like a GitHub username. They're letters, numbers and single hyphens.";
+  "That doesn’t look like a GitHub username. They’re letters, numbers and single hyphens.";

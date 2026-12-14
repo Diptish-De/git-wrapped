@@ -10,9 +10,9 @@ import { CountUp, Frame, Item, Reveal } from "../ui";
 
 function currentLine(current: { length: number } | null, isLongest: boolean) {
   if (!current) return "Your current streak is having a little rest.";
-  if (isLongest) return "And it's still going. Don't you dare stop now.";
+  if (isLongest) return "And it’s still going. Don’t you dare stop now.";
   if (current.length === 1) return "You showed up today. Tomorrow makes it a streak.";
-  return `You're on a ${current.length}-day streak right now. Keep it going.`;
+  return `You’re on a ${current.length}-day streak right now. Keep it going.`;
 }
 
 function StreakContent({ ctx }: SlideProps) {
@@ -23,7 +23,7 @@ function StreakContent({ ctx }: SlideProps) {
   const copy =
     ls.length === 1
       ? "One day at a time. Literally."
-      : `From ${shortDate(ls.start)} to ${shortDate(ls.end)}, you didn't miss a single day.`;
+      : `From ${shortDate(ls.start)} to ${shortDate(ls.end)}, you didn’t miss a single day.`;
 
   return (
     <Frame>
