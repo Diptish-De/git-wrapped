@@ -500,17 +500,16 @@ export function languageLayout(
 
 /* -------------------------------------------------------------- personality */
 
-/** Squares around the edge of the screen, in date order, clockwise from the top-left. */
-function frameLayout({ cells, viewport }: LayoutInput, scale: (c: Cell) => number, o = 1): LayoutResult {
+/** Squares around the edge of the slot, in date order, clockwise from the top-left. */
+function frameLayout({ cells, slot }: LayoutInput, scale: (c: Cell) => number, o = 1): LayoutResult {
   const days = realDays(cells);
   const N = days.length;
-  const inset = viewport.w < 640 ? 8 : 14;
-  const W = viewport.w - inset * 2;
-  const H = viewport.h - inset * 2;
+  const W = slot.w;
+  const H = slot.h;
   // One ring if the squares come out big enough, otherwise two.
   let rings = 1;
   let pitch = (2 * (W + H)) / N;
-  if (pitch < 9) {
+  if (pitch < 14) {
     rings = 2;
     pitch = (2 * (W + H) - 8 * pitch) / (N / 2);
   }
@@ -531,7 +530,7 @@ function frameLayout({ cells, viewport }: LayoutInput, scale: (c: Cell) => numbe
     else if (t < w + h) [x, y] = [w, t - w];
     else if (t < 2 * w + h) [x, y] = [w - (t - w - h), h];
     else [x, y] = [0, h - (t - 2 * w - h)];
-    targets[c.i] = place(inset + off + x, inset + off + y, pitch, scale(c), o, (j / N) * 0.8);
+    targets[c.i] = place(slot.x + off + x, slot.y + off + y, pitch, scale(c), o, (j / N) * 0.8);
   });
   return { targets };
 }
@@ -645,6 +644,9 @@ function clustersLayout({ cells, slot, viewport }: LayoutInput): LayoutResult {
   });
   return { targets };
 }
+
+/** Personalities whose shape is a frame around the text (the rest sit beneath it). */
+export const FRAMED: PersonalityId[] = ["blank", "streak", "weekend", "regular"];
 
 export function personalityLayout(input: LayoutInput, id: PersonalityId): LayoutResult {
   switch (id) {

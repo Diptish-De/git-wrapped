@@ -2,6 +2,7 @@ import type { Wrap } from "@/lib/types";
 import { busiestSlide } from "./slides/busiest";
 import { languagesSlide } from "./slides/languages";
 import { calendarSlide, introSlide, totalSlide } from "./slides/opening";
+import { personalitySlide } from "./slides/personality";
 import { mixSlide, repoSlide } from "./slides/repo";
 import { streakSlide } from "./slides/streak";
 import { weekendSlide } from "./slides/weekend";
@@ -16,5 +17,6 @@ export function buildDeck(wrap: Wrap): SlideDef[] {
   deck.push(weekendSlide);
   deck.push(s.topRepo ? repoSlide : mixSlide);
   if (s.languages.length) deck.push(languagesSlide);
+  deck.push(personalitySlide);
   return deck;
 }
