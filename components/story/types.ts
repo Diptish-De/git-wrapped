@@ -28,6 +28,8 @@ export type SlideDef = {
   theme: Theme;
   layout: (input: LayoutInput, ctx: StoryCtx) => LayoutResult;
   Content: ComponentType<SlideProps>;
+  /** Drawn behind the squares (the summary card's background). */
+  Underlay?: ComponentType<SlideProps>;
   /** Squares pulse in a wave while we wait (loading only). */
   pulse?: boolean;
 };

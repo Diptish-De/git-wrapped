@@ -273,6 +273,18 @@ export function Story({ deck, ctx }: { deck: SlideDef[]; ctx: StoryCtx }) {
         onPointerCancel={() => (press.current = null)}
       >
         <Backdrop layers={layers} reduced={reduced} />
+        <AnimatePresence initial={false}>
+          {slide.Underlay && (
+            <motion.div
+              key={slide.id}
+              aria-hidden
+              className="pointer-events-none absolute inset-0"
+              exit={{ opacity: 0, transition: { duration: 0.16 } }}
+            >
+              <slide.Underlay ctx={ctx} layout={layout} nav={nav} />
+            </motion.div>
+          )}
+        </AnimatePresence>
         <Field
           targets={targets}
           color={slide.theme.square}

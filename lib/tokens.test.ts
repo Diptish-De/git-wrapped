@@ -6,8 +6,9 @@ describe("palette contrast", () => {
     it(`${name}: text on field meets WCAG AA (4.5:1)`, () => {
       expect(contrast(theme.text, theme.bg)).toBeGreaterThanOrEqual(4.5);
     });
-    it(`${name}: squares on field meet the 3:1 graphics minimum`, () => {
-      expect(contrast(theme.square, theme.bg)).toBeGreaterThanOrEqual(3);
+    it(`${name}: squares on their surface meet the 3:1 graphics minimum`, () => {
+      const surface = "surface" in theme && theme.surface ? theme.surface : theme.bg;
+      expect(contrast(theme.square, surface)).toBeGreaterThanOrEqual(3);
     });
   }
 

@@ -19,12 +19,15 @@ export type Theme = {
   bg: string;
   square: string;
   text: string;
+  /** What the squares are drawn on, when it isn't the field (the summary card). */
+  surface?: string;
 };
 
-const t = (bg: ColorName, square: ColorName, text: ColorName): Theme => ({
+const t = (bg: ColorName, square: ColorName, text: ColorName, surface?: ColorName): Theme => ({
   bg: color[bg],
   square: color[square],
   text: color[text],
+  ...(surface ? { surface: color[surface] } : {}),
 });
 
 /**
@@ -43,7 +46,7 @@ export const themes = {
   repo: t("butter", "cobalt", "ink"),
   languages: t("cobalt", "mint", "paper"),
   personality: t("bubblegum", "plum", "ink"),
-  summary: t("mint", "plum", "ink"),
+  summary: t("mint", "butter", "ink", "plum"),
   quiet: t("mint", "plum", "ink"),
   error: t("butter", "ink", "ink"),
 } satisfies Record<string, Theme>;
