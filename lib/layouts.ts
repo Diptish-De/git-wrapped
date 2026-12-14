@@ -5,6 +5,10 @@
  * pixels) and returns one Target per cell. The Field springs each square to its target, so a
  * slide change *is* the squares physically rearranging. Pure and deterministic: tested in
  * layouts.test.ts.
+ *
+ * Halftone rule: a day's intensity is the *size* of its square, always drawn in full colour.
+ * Partial opacity is only for pushing things into the background, never for data, so squares
+ * never blend into muddy in-between colours.
  */
 import type { Cell } from "./cells";
 import { textPixels } from "./pixelfont";
@@ -30,16 +34,28 @@ export type LayoutResult = { targets: Target[]; labels?: Label[]; boxes?: Record
 
 export type LayoutInput = { cells: Cell[]; slot: Rect; viewport: { w: number; h: number } };
 
-/** Opacity for intensity levels 0–4. Level 0 still shows, faintly: an empty day is still a day. */
-export const LEVEL_OPACITY = [0.14, 0.4, 0.62, 0.82, 1];
-const FUTURE_OPACITY = 0.06;
+/** Square size (as a share of a full square) for intensity levels 0–4. */
+export const LEVEL_SIZE = [0.3, 0.52, 0.7, 0.86, 1];
+const FUTURE_SIZE = 0.18;
 /** Fraction of each pitch that is gap. */
 const GAP = 0.2;
 /** Seconds over which a layout's squares set off, in order. */
 const SPREAD = 0.55;
+/** Opacity for things pushed into the background. */
+export const DIM = 0.32;
 
-const sizeOf = (pitch: number) => Math.max(1, pitch * (1 - GAP));
+export const levelSize = (c: Cell) => (c.future ? FUTURE_SIZE : LEVEL_SIZE[c.level]);
+
 const r = (n: number) => Math.round(n * 2) / 2;
+const fullSize = (pitch: number) => Math.max(1, pitch * (1 - GAP));
+
+/** A square in the grid cell at (x, y), shrunk to `scale` around the cell's centre. */
+function place(x: number, y: number, pitch: number, scale: number, o: number, d: number): Target {
+  const full = fullSize(pitch);
+  const s = Math.max(1, full * scale);
+  const inset = (full - s) / 2;
+  return { x: r(x + inset), y: r(y + inset), s, o, d };
+}
 
 function hidden(): Target {
   return { x: 0, y: 0, s: 0, o: 0, d: 0, hidden: true };
@@ -47,20 +63,20 @@ function hidden(): Target {
 
 const realDays = (cells: Cell[]) => cells.filter((c) => !c.pad);
 
-export const levelOpacity = (c: Cell) => (c.future ? FUTURE_OPACITY : LEVEL_OPACITY[c.level]);
-
 /* ------------------------------------------------------------------ calendar */
 
 type CalendarOpts = {
-  /** Force a number of bands (rows of weeks). Default: whichever gives the biggest squares. */
+  /** Force a number of bands (rows of weeks). Default: as few as give decent squares. */
   bands?: number;
   labels?: boolean;
   maxPitch?: number;
+  /** Background emphasis (default 1; future days are dimmed). */
   opacity?: (c: Cell) => number;
+  /** Override the halftone size. */
+  scale?: (c: Cell) => number;
   /** Cells to leave out (they're somewhere else on this slide). */
   skip?: Set<number>;
   delay?: (c: Cell) => number;
-  /** Vertical alignment inside the slot. */
   valign?: "center" | "start" | "end";
 };
 
@@ -75,14 +91,14 @@ export function calendarLayout({ cells, slot }: LayoutInput, opts: CalendarOpts 
 
   const fit = (bands: number) => {
     const perBand = Math.ceil(weeks / bands);
-    // Band gap scales with pitch; solve approximately.
     const byW = slot.w / perBand;
     const byH = (slot.h - bands * labelH) / (7 * bands + (bands - 1) * 1.1);
     return { bands, perBand, pitch: Math.min(byW, byH, maxPitch) };
   };
+  // One long strip is the real thing; only wrap when it buys much bigger squares.
   const best = opts.bands
     ? fit(opts.bands)
-    : [1, 2, 3, 4].map(fit).reduce((a, b) => (b.pitch > a.pitch * 1.08 ? b : a));
+    : [1, 2, 3, 4].map(fit).reduce((a, b) => (b.pitch > a.pitch * 1.35 ? b : a));
   const { bands, perBand, pitch } = best;
   const bandGap = bands > 1 ? pitch * 1.1 : 0;
   const bandH = labelH + 7 * pitch;
@@ -92,20 +108,20 @@ export function calendarLayout({ cells, slot }: LayoutInput, opts: CalendarOpts 
   const valign = opts.valign ?? "center";
   const y0 =
     valign === "start" ? slot.y : valign === "end" ? slot.y + slot.h - gridH : slot.y + (slot.h - gridH) / 2;
-  const s = sizeOf(pitch);
   const n = cells.length;
 
   const targets = cells.map((c) => {
     if (c.pad || opts.skip?.has(c.i)) return hidden();
     const band = Math.floor(c.week / perBand);
     const col = c.week - band * perBand;
-    return {
-      x: r(x0 + col * pitch),
-      y: r(y0 + band * (bandH + bandGap) + labelH + c.weekday * pitch),
-      s,
-      o: opts.opacity ? opts.opacity(c) : levelOpacity(c),
-      d: opts.delay ? opts.delay(c) : (c.i / n) * SPREAD,
-    };
+    return place(
+      x0 + col * pitch,
+      y0 + band * (bandH + bandGap) + labelH + c.weekday * pitch,
+      pitch,
+      opts.scale ? opts.scale(c) : levelSize(c),
+      opts.opacity ? opts.opacity(c) : c.future ? 0.55 : 1,
+      opts.delay ? opts.delay(c) : (c.i / n) * SPREAD,
+    );
   });
 
   const labels: Label[] = [];
@@ -113,17 +129,16 @@ export function calendarLayout({ cells, slot }: LayoutInput, opts: CalendarOpts 
     for (let m = 0; m < 12; m++) {
       const first = cells.find((c) => c.month === m);
       if (!first) continue;
-      // GitHub labels the first column that is mostly this month.
+      // Label the first column that is mostly this month.
       const week = first.weekday > 3 ? first.week + 1 : first.week;
-      const band = Math.floor(week / perBand);
-      const col = week - band * perBand;
+      let band = Math.floor(week / perBand);
+      let col = week - band * perBand;
+      if (col > perBand - 2 && bands > 1) {
+        band += 1;
+        col = 0;
+      }
       if (band >= bands || col > perBand - 2) continue;
-      labels.push({
-        key: `m${m}`,
-        text: MONTH_LABELS[m],
-        x: x0 + col * pitch,
-        y: y0 + band * (bandH + bandGap),
-      });
+      labels.push({ key: `m${m}`, text: MONTH_LABELS[m], x: x0 + col * pitch, y: y0 + band * (bandH + bandGap) });
     }
   }
   return { targets, labels, boxes: { grid: { x: x0, y: y0, w: gridW, h: gridH } } };
@@ -131,15 +146,37 @@ export function calendarLayout({ cells, slot }: LayoutInput, opts: CalendarOpts 
 
 /* ---------------------------------------------------------------- pixel text */
 
-type TextOpts = { maxPitch?: number; align?: "center" | "start"; valign?: "center" | "start" | "end" };
+type TextOpts = {
+  maxPitch?: number;
+  align?: "center" | "start";
+  valign?: "center" | "start" | "end";
+  /** Line spacing in font pixels when `text` is several lines. */
+  leading?: number;
+};
 
 /**
  * Spell `text` in the pixel font, built from the year's own days in date order. Each font pixel
- * is a k×k block of squares, k as large as the 365 days allow.
+ * is a k×k block of squares, k as large as the 365 days allow. Several lines stack, centred.
  */
-export function pixelTextLayout({ cells, slot }: LayoutInput, text: string, opts: TextOpts = {}): LayoutResult {
+export function pixelTextLayout(
+  { cells, slot }: LayoutInput,
+  text: string | string[],
+  opts: TextOpts = {},
+): LayoutResult {
   const days = realDays(cells);
-  const px = textPixels(text);
+  const lines = (Array.isArray(text) ? text : [text]).map((t) => textPixels(t));
+  const leading = opts.leading ?? 2;
+  const widest = Math.max(...lines.map((l) => l.width));
+  const px = {
+    width: widest,
+    height: lines.length * lines[0].height + (lines.length - 1) * leading,
+    pixels: lines.flatMap((l, n) =>
+      l.pixels.map((p) => ({
+        x: p.x + Math.floor((widest - l.width) / 2),
+        y: p.y + n * (l.height + leading),
+      })),
+    ),
+  };
   let k = 3;
   while (k > 1 && px.pixels.length * k * k > days.length) k--;
 
@@ -156,9 +193,10 @@ export function pixelTextLayout({ cells, slot }: LayoutInput, text: string, opts
   for (const p of px.pixels) {
     for (let dx = 0; dx < k; dx++) for (let dy = 0; dy < k; dy++) subs.push({ cx: p.x * k + dx, cy: p.y * k + dy });
   }
-  subs.sort((a, b) => a.cx - b.cx || a.cy - b.cy);
+  // Build line by line, left to right, like handwriting.
+  const lineH = (lines[0].height + leading) * k;
+  subs.sort((a, b) => Math.floor(a.cy / lineH) - Math.floor(b.cy / lineH) || a.cx - b.cx || a.cy - b.cy);
 
-  const s = sizeOf(pitch);
   const slotOf = new Map<number, number>();
   days.forEach((c, j) => {
     if (j < subs.length) slotOf.set(c.i, j);
@@ -168,14 +206,8 @@ export function pixelTextLayout({ cells, slot }: LayoutInput, text: string, opts
     const j = slotOf.get(c.i);
     if (j === undefined) return hidden();
     const sub = subs[j];
-    return {
-      x: r(x0 + sub.cx * pitch),
-      y: r(y0 + sub.cy * pitch),
-      s,
-      // Every square reads; busier days glow brighter, so the number has the year's texture.
-      o: 0.55 + 0.45 * (c.level / 4),
-      d: (j / subs.length) * SPREAD,
-    };
+    // A floor on size so the number always reads; busier days are bigger.
+    return place(x0 + sub.cx * pitch, y0 + sub.cy * pitch, pitch, 0.6 + 0.4 * (c.level / 4), 1, (j / subs.length) * SPREAD);
   });
   return { targets, boxes: { text: { x: x0, y: y0, w, h } } };
 }
@@ -195,14 +227,7 @@ export function streakLayout(input: LayoutInput, streak: { start: number; length
   const gap = Math.max(18, slot.h * 0.06);
   const mini = calendarLayout(
     { ...input, slot: { x: slot.x, y: slot.y + slot.h - stripH, w: slot.w, h: stripH } },
-    {
-      bands: 1,
-      labels: false,
-      maxPitch: 16,
-      skip,
-      opacity: (c) => (c.future ? 0.05 : 0.1 + 0.3 * (c.level / 4)),
-      delay: () => 0,
-    },
+    { bands: 1, labels: false, maxPitch: 16, skip, opacity: () => DIM, delay: () => 0 },
   );
 
   const area = { x: slot.x, y: slot.y, w: slot.w, h: slot.h - stripH - gap };
@@ -219,7 +244,6 @@ export function streakLayout(input: LayoutInput, streak: { start: number; length
   }
   C = Math.min(C, L);
   const R = Math.ceil(L / C);
-  const s = sizeOf(pitch);
   const x0 = area.x;
   const y0 = area.y + area.h - R * pitch; // sits just above the strip
 
@@ -229,13 +253,7 @@ export function streakLayout(input: LayoutInput, streak: { start: number; length
     const j = c.day - streak.start;
     const row = Math.floor(j / C);
     const col = row % 2 === 0 ? j % C : C - 1 - (j % C);
-    return {
-      x: r(x0 + col * pitch),
-      y: r(y0 + row * pitch),
-      s,
-      o: 0.6 + 0.4 * (c.level / 4),
-      d: 0.05 + (j / L) * 0.7,
-    };
+    return place(x0 + col * pitch, y0 + row * pitch, pitch, 0.62 + 0.38 * (c.level / 4), 1, 0.05 + (j / L) * 0.7);
   });
   return { targets, boxes: { bar: { x: x0, y: y0, w: C * pitch, h: R * pitch }, strip: mini.boxes!.grid } };
 }
@@ -246,7 +264,7 @@ const MONTH_INITIALS = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "
 
 /**
  * The busiest day becomes one giant square (its number sits inside it). Every other day files
- * into its month's column, brightest at the bottom; the busiest month stays lit.
+ * into its month's column, busiest at the bottom; the busiest month stays lit.
  */
 export function busiestLayout(input: LayoutInput, busiestDay: number, busiestMonth: number): LayoutResult {
   const { cells, slot } = input;
@@ -271,7 +289,6 @@ export function busiestLayout(input: LayoutInput, busiestDay: number, busiestMon
   const GAPC = 0.9;
   const unitsW = 12 * SUB + 11 * GAPC;
   const pitch = Math.min(chart.w / unitsW, (chart.h - labelH) / ROWS, 30);
-  const s = sizeOf(pitch);
   const chartW = unitsW * pitch;
   const cx0 = chart.x + (landscape ? (chart.w - chartW) / 2 : 0);
   const base = chart.y + chart.h - labelH; // bottom of the columns
@@ -286,25 +303,19 @@ export function busiestLayout(input: LayoutInput, busiestDay: number, busiestMon
     const mx = cx0 + m * (SUB + GAPC) * pitch;
     const lit = m === busiestMonth;
     sorted.forEach((c, j) => {
-      const col = j % SUB;
-      const row = Math.floor(j / SUB);
-      pos.set(c.i, {
-        x: r(mx + col * pitch),
-        y: r(base - (row + 1) * pitch),
-        s,
-        o: c.future ? 0.05 : lit ? 0.4 + 0.6 * (c.level / 4) : 0.1 + 0.28 * (c.level / 4),
-        d: 0.1 + (m / 12) * SPREAD + (j / 40) * 0.15,
-      });
+      pos.set(
+        c.i,
+        place(
+          mx + (j % SUB) * pitch,
+          base - (Math.floor(j / SUB) + 1) * pitch,
+          pitch,
+          levelSize(c),
+          lit ? 1 : DIM,
+          0.1 + (m / 12) * SPREAD + (j / 40) * 0.15,
+        ),
+      );
     });
-    labels.push({
-      key: `m${m}`,
-      text: MONTH_INITIALS[m],
-      x: mx,
-      y: base + 4,
-      w: SUB * pitch,
-      align: "center",
-      strong: lit,
-    });
+    labels.push({ key: `m${m}`, text: MONTH_INITIALS[m], x: mx, y: base + 4, w: SUB * pitch, align: "center", strong: lit });
   });
 
   const targets = cells.map((c) => {
@@ -338,12 +349,11 @@ export function weekdayLayout({ cells, slot }: LayoutInput): LayoutResult {
     const units = 7 * sub + 6 * GAPC + WEEKEND_GAP;
     const rows = Math.ceil(maxN / sub);
     const pitch = Math.min(slot.w / units, (slot.h - labelH) / rows, 32);
-    // Prefer towers that look like towers: at least ~1.6× taller than wide.
+    // Prefer towers that look like towers: taller than wide.
     const tall = rows >= sub * 1.6;
     if (pitch > best.pitch * (tall ? 1 : 1.25)) best = { pitch, sub };
   }
   const { pitch, sub } = best;
-  const s = sizeOf(pitch);
   const units = 7 * sub + 6 * GAPC + WEEKEND_GAP;
   const x0 = slot.x + (slot.w - units * pitch) / 2;
   const base = slot.y + slot.h - labelH;
@@ -354,13 +364,17 @@ export function weekdayLayout({ cells, slot }: LayoutInput): LayoutResult {
     const weekend = k >= 5;
     const tx = x0 + (k * (sub + GAPC) + (weekend ? WEEKEND_GAP : 0)) * pitch;
     list.forEach((c, j) => {
-      pos.set(c.i, {
-        x: r(tx + (j % sub) * pitch),
-        y: r(base - (Math.floor(j / sub) + 1) * pitch),
-        s,
-        o: weekend ? 0.5 + 0.5 * (c.level / 4) : 0.22 + 0.33 * (c.level / 4),
-        d: 0.05 + (k / 7) * 0.35 + (j / maxN) * 0.35,
-      });
+      pos.set(
+        c.i,
+        place(
+          tx + (j % sub) * pitch,
+          base - (Math.floor(j / sub) + 1) * pitch,
+          pitch,
+          levelSize(c),
+          weekend ? 1 : DIM + 0.1,
+          0.05 + (k / 7) * 0.35 + (j / maxN) * 0.35,
+        ),
+      );
     });
     labels.push({
       key: `w${k}`,
@@ -381,7 +395,7 @@ export function weekdayLayout({ cells, slot }: LayoutInput): LayoutResult {
 
 /**
  * All 365 days as one block, filled from the bottom like a glass: the first `bright` squares
- * are lit. Used for "your top repo took this much of your year".
+ * are full; the rest are small and faint.
  */
 export function waffleLayout({ cells, slot }: LayoutInput, bright: number): LayoutResult {
   const days = realDays(cells);
@@ -394,7 +408,6 @@ export function waffleLayout({ cells, slot }: LayoutInput, bright: number): Layo
   }
   const { pitch, C } = best;
   const R = Math.ceil(N / C);
-  const s = sizeOf(pitch);
   const x0 = slot.x;
   const y0 = slot.y + slot.h - R * pitch;
   const idx = new Map(days.map((c, j) => [c.i, j]));
@@ -403,13 +416,8 @@ export function waffleLayout({ cells, slot }: LayoutInput, bright: number): Layo
     const j = idx.get(c.i);
     if (j === undefined) return hidden();
     const row = Math.floor(j / C);
-    return {
-      x: r(x0 + (j % C) * pitch),
-      y: r(y0 + (R - 1 - row) * pitch),
-      s,
-      o: j < bright ? 1 : 0.16,
-      d: (j / N) * SPREAD,
-    };
+    const lit = j < bright;
+    return place(x0 + (j % C) * pitch, y0 + (R - 1 - row) * pitch, pitch, lit ? 1 : 0.34, lit ? 1 : 0.6, (j / N) * SPREAD);
   });
   return { targets, boxes: { waffle: { x: x0, y: y0, w: C * pitch, h: R * pitch } } };
 }
@@ -431,7 +439,8 @@ export function apportion(shares: number[], total: number) {
   return out;
 }
 
-export const LANGUAGE_OPACITY = [1, 0.7, 0.5, 0.36, 0.24];
+/** Each language gets its own halftone size: first is solid, then progressively finer. */
+export const LANGUAGE_SIZE = [1, 0.74, 0.55, 0.42, 0.3];
 
 /** One block of squares per language, sized by share, each with a label above it. */
 export function languageLayout(
@@ -442,7 +451,7 @@ export function languageLayout(
   const counts = apportion(
     languages.map((l) => l.share),
     days.length,
-  ).map((n) => Math.max(0, n));
+  );
   const labelH = Math.max(26, Math.min(36, slot.h * 0.075));
   const blocks = languages.length;
 
@@ -458,7 +467,6 @@ export function languageLayout(
       break;
     }
   }
-  const s = sizeOf(pitch);
   const rowsTotal = counts.reduce((a, n) => a + Math.ceil(n / C), 0);
   const totalH = rowsTotal * pitch + blocks * labelH + (blocks - 1) * pitch * 0.9;
   let y = slot.y + Math.max(0, (slot.h - totalH) / 2);
@@ -470,15 +478,10 @@ export function languageLayout(
     labels.push({ key: lang.name, text: lang.name, x: slot.x, y, strong: b === 0 });
     y += labelH;
     const n = counts[b];
+    const size = LANGUAGE_SIZE[Math.min(b, LANGUAGE_SIZE.length - 1)];
     for (let j = 0; j < n; j++, k++) {
       const c = days[k];
-      pos.set(c.i, {
-        x: r(slot.x + (j % C) * pitch),
-        y: r(y + Math.floor(j / C) * pitch),
-        s,
-        o: LANGUAGE_OPACITY[Math.min(b, LANGUAGE_OPACITY.length - 1)],
-        d: (k / days.length) * SPREAD,
-      });
+      pos.set(c.i, place(slot.x + (j % C) * pitch, y + Math.floor(j / C) * pitch, pitch, size, 1, (k / days.length) * SPREAD));
     }
     y += Math.ceil(n / C) * pitch + pitch * 0.9;
   });
@@ -490,7 +493,7 @@ export function languageLayout(
 /* -------------------------------------------------------------- personality */
 
 /** Squares around the edge of the screen, in date order, clockwise from the top-left. */
-function frameLayout({ cells, viewport }: LayoutInput, opacity: (c: Cell) => number): LayoutResult {
+function frameLayout({ cells, viewport }: LayoutInput, scale: (c: Cell) => number, o = 1): LayoutResult {
   const days = realDays(cells);
   const N = days.length;
   const inset = viewport.w < 640 ? 8 : 14;
@@ -503,7 +506,6 @@ function frameLayout({ cells, viewport }: LayoutInput, opacity: (c: Cell) => num
     rings = 2;
     pitch = (2 * (W + H) - 8 * pitch) / (N / 2);
   }
-  const s = sizeOf(pitch);
   const perRing = Math.ceil(N / rings);
 
   const targets = cells.map(() => hidden());
@@ -521,30 +523,23 @@ function frameLayout({ cells, viewport }: LayoutInput, opacity: (c: Cell) => num
     else if (t < w + h) [x, y] = [w, t - w];
     else if (t < 2 * w + h) [x, y] = [w - (t - w - h), h];
     else [x, y] = [0, h - (t - 2 * w - h)];
-    targets[c.i] = {
-      x: r(inset + off + x),
-      y: r(inset + off + y),
-      s,
-      o: opacity(c),
-      d: (j / N) * 0.8,
-    };
+    targets[c.i] = place(inset + off + x, inset + off + y, pitch, scale(c), o, (j / N) * 0.8);
   });
   return { targets };
 }
 
-/** A heap slumped into the bottom-right corner. December, panicking. */
+/** A heap slumped into the bottom-right corner. December, panicking, on top. */
 function heapLayout({ cells, slot }: LayoutInput): LayoutResult {
   const days = realDays(cells);
   const N = days.length;
-  // Right triangle of squares: rows from the bottom shrink by `slope` squares each.
+  const SLOPE = 1.6;
   let pitch = 4;
   let base = 10;
   for (let p = 40; p >= 4; p -= 0.5) {
     const b = Math.floor(slot.w / p);
-    // capacity of a triangle with base b, slope 1.6 cols per row
     let cap = 0;
     let rows = 0;
-    for (let w = b; w > 0; w -= 1.6) {
+    for (let w = b; w > 0; w -= SLOPE) {
       cap += Math.floor(w);
       rows++;
       if (cap >= N) break;
@@ -555,22 +550,22 @@ function heapLayout({ cells, slot }: LayoutInput): LayoutResult {
       break;
     }
   }
-  const s = sizeOf(pitch);
   const targets = cells.map(() => hidden());
-  // Most recent days on top: December lands last and highest.
   let j = 0;
   let row = 0;
-  for (let w = base; j < N && w > 0; w -= 1.6, row++) {
+  for (let w = base; j < N && w > 0; w -= SLOPE, row++) {
     const cols = Math.floor(w);
     for (let col = 0; col < cols && j < N; col++, j++) {
       const c = days[j];
-      targets[c.i] = {
-        x: r(slot.x + slot.w - (col + 1) * pitch),
-        y: r(slot.y + slot.h - (row + 1) * pitch),
-        s,
-        o: c.month === 11 ? 1 : 0.3 + 0.4 * (c.level / 4),
-        d: (j / N) * 0.9,
-      };
+      const dec = c.month === 11;
+      targets[c.i] = place(
+        slot.x + slot.w - (col + 1) * pitch,
+        slot.y + slot.h - (row + 1) * pitch,
+        pitch,
+        dec ? 1 : levelSize(c),
+        dec ? 1 : DIM + 0.15,
+        (j / N) * 0.9,
+      );
     }
   }
   return { targets };
@@ -587,17 +582,17 @@ function spikeLayout({ cells, slot }: LayoutInput): LayoutResult {
     if (pitch > best.pitch && rows >= cols * 2.5) best = { pitch, cols };
   }
   const { pitch, cols } = best;
-  const s = sizeOf(pitch);
   const x0 = slot.x + slot.w - cols * pitch;
   const targets = cells.map(() => hidden());
   days.forEach((c, j) => {
-    targets[c.i] = {
-      x: r(x0 + (j % cols) * pitch),
-      y: r(slot.y + slot.h - (Math.floor(j / cols) + 1) * pitch),
-      s,
-      o: 0.25 + 0.75 * (c.level / 4),
-      d: (j / N) * 0.8,
-    };
+    targets[c.i] = place(
+      x0 + (j % cols) * pitch,
+      slot.y + slot.h - (Math.floor(j / cols) + 1) * pitch,
+      pitch,
+      levelSize(c),
+      1,
+      (j / N) * 0.8,
+    );
   });
   return { targets };
 }
@@ -605,9 +600,12 @@ function spikeLayout({ cells, slot }: LayoutInput): LayoutResult {
 /** A perfectly tidy block. */
 function neatLayout(input: LayoutInput): LayoutResult {
   const res = waffleLayout(input, Infinity);
-  res.targets = res.targets.map((t, i) =>
-    t.hidden ? t : { ...t, o: 0.35 + 0.65 * (input.cells[i].level / 4) },
-  );
+  res.targets = res.targets.map((t, i) => {
+    if (t.hidden) return t;
+    const scale = levelSize(input.cells[i]);
+    const inset = (t.s - t.s * scale) / 2;
+    return { ...t, x: r(t.x + inset), y: r(t.y + inset), s: t.s * scale };
+  });
   return res;
 }
 
@@ -616,27 +614,26 @@ function clustersLayout({ cells, slot, viewport }: LayoutInput): LayoutResult {
   const days = realDays(cells);
   const groups = 6;
   const per = Math.ceil(days.length / groups);
-  const landscape = slot.w > slot.h;
-  const gc = landscape ? 3 : 2;
+  const gc = slot.w > slot.h ? 3 : 2;
   const gr = groups / gc;
   const cellW = slot.w / gc;
   const cellH = slot.h / gr;
   const side = Math.ceil(Math.sqrt(per));
   const pitch = Math.min((cellW * 0.7) / side, (cellH * 0.7) / side, 18);
-  const s = sizeOf(pitch);
   const targets = cells.map(() => hidden());
   days.forEach((c, j) => {
     const g = Math.floor(j / per);
     const k = j - g * per;
     const gx = slot.x + (g % gc) * cellW + (cellW - side * pitch) / 2 + ((g * 37) % 11) - 5;
     const gy = slot.y + Math.floor(g / gc) * cellH + (cellH - side * pitch) / 2 + ((g * 53) % 13) - 6;
-    targets[c.i] = {
-      x: r(Math.min(viewport.w - s, gx + (k % side) * pitch)),
-      y: r(gy + Math.floor(k / side) * pitch),
-      s,
-      o: 0.3 + 0.7 * (c.level / 4),
-      d: (g / groups) * 0.5 + (k / per) * 0.3,
-    };
+    targets[c.i] = place(
+      Math.min(viewport.w - pitch, gx + (k % side) * pitch),
+      gy + Math.floor(k / side) * pitch,
+      pitch,
+      levelSize(c),
+      1,
+      (g / groups) * 0.5 + (k / per) * 0.3,
+    );
   });
   return { targets };
 }
@@ -644,7 +641,7 @@ function clustersLayout({ cells, slot, viewport }: LayoutInput): LayoutResult {
 export function personalityLayout(input: LayoutInput, id: PersonalityId): LayoutResult {
   switch (id) {
     case "blank":
-      return frameLayout(input, () => 0.22);
+      return frameLayout(input, () => 0.3, 0.6);
     case "december":
       return heapLayout(input);
     case "sprinter":
@@ -654,7 +651,7 @@ export function personalityLayout(input: LayoutInput, id: PersonalityId): Layout
     case "sidequest":
       return clustersLayout(input);
     default:
-      return frameLayout(input, (c) => (c.future ? 0.12 : 0.3 + 0.7 * (c.level / 4)));
+      return frameLayout(input, levelSize);
   }
 }
 
