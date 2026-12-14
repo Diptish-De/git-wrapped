@@ -22,7 +22,10 @@ function LoadingContent({ ctx }: SlideProps) {
     <Frame>
       <Slot className="min-h-0 flex-1" />
       <div className="pt-6" role="status">
-        <p className="type-display text-[clamp(2.1rem,9vw,4.6rem)]">Fetching @{ctx.login}&rsquo;s year…</p>
+        {/* As big as the intro's headline: it's the first thing on screen, and it's in the HTML. */}
+        <p className="type-display text-[clamp(2.8rem,13vw,8.5rem)] [overflow-wrap:anywhere]">
+          Fetching @{ctx.login}&rsquo;s year…
+        </p>
         <p className="type-body mt-3 text-[1.1rem] sm:text-xl">
           {slow ? "GitHub is taking its time. Still going." : "Rebuilding 365 days, one square at a time."}
         </p>
