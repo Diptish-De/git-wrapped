@@ -109,10 +109,16 @@ export function CountUp({
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const reduced = useReducedMotion();
+  // Callers pass inline formatters; keep the latest without restarting the count.
+  const fmt = useRef(format);
+  useEffect(() => {
+    fmt.current = format;
+  });
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    const format = fmt.current;
     if (reduced || value === 0) {
       el.textContent = format(value);
       return;
@@ -127,7 +133,7 @@ export function CountUp({
       },
     });
     return () => controls.stop();
-  }, [value, delay, reduced, format]);
+  }, [value, delay, reduced]);
 
   return (
     <>
