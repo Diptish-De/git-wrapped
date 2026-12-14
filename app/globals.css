@@ -63,7 +63,7 @@
 
   /* Numbers sit tighter than words. */
   .type-number {
-    letter-spacing: -0.065em;
+    letter-spacing: -0.015em;
   }
 
   /* Display headlines: sentence case, a touch condensed. */
