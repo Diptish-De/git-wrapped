@@ -402,7 +402,7 @@ export function weekdayLayout({ cells, slot }: LayoutInput): LayoutResult {
 
 /**
  * All 365 days as one block, filled from the bottom like a glass: the first `bright` squares
- * are full; the rest are small and faint.
+ * are full; the rest are small dots.
  */
 export function waffleLayout({ cells, slot }: LayoutInput, bright: number): LayoutResult {
   const days = realDays(cells);
@@ -424,7 +424,8 @@ export function waffleLayout({ cells, slot }: LayoutInput, bright: number): Layo
     if (j === undefined) return hidden();
     const row = Math.floor(j / C);
     const lit = j < bright;
-    return place(x0 + (j % C) * pitch, y0 + (R - 1 - row) * pitch, pitch, lit ? 1 : 0.34, lit ? 1 : 0.6, (j / N) * SPREAD);
+    // Unfilled cells are small dots of the same colour: an empty glass, not a grey one.
+    return place(x0 + (j % C) * pitch, y0 + (R - 1 - row) * pitch, pitch, lit ? 1 : 0.26, 1, (j / N) * SPREAD);
   });
   return { targets, boxes: { waffle: { x: x0, y: y0, w: C * pitch, h: R * pitch } } };
 }

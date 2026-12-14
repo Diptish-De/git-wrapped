@@ -120,9 +120,10 @@ describe.each(slots)("layouts on %s", (_, slot, viewport) => {
     expect(res.labels?.map((l) => l.text)).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
   });
 
-  it("waffle lights exactly `bright` squares", () => {
+  it("waffle fills exactly `bright` squares", () => {
     const res = waffleLayout(input, 120);
-    expect(visible(res).filter((t) => t.o === 1)).toHaveLength(120);
+    const full = Math.max(...visible(res).map((t) => t.s));
+    expect(visible(res).filter((t) => t.s === full)).toHaveLength(120);
   });
 
   it.each(["blank", "streak", "december", "weekend", "steady", "sprinter", "sidequest", "regular"] as const)(
