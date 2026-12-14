@@ -69,18 +69,21 @@ export function Item({
   className,
   children,
   style,
+  "aria-hidden": ariaHidden,
 }: {
   as?: ItemTag;
   hero?: boolean;
   className?: string;
   children: ReactNode;
   style?: React.CSSProperties;
+  "aria-hidden"?: boolean;
 }) {
   const reduced = useReducedMotion();
   const Tag = motion[as];
   return (
     <Tag
       className={className}
+      aria-hidden={ariaHidden}
       style={{ transformOrigin: "0% 100%", ...style }}
       variants={reduced ? fadeVariants : hero ? heroVariants : itemVariants}
     >
