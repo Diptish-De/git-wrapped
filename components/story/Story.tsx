@@ -154,13 +154,10 @@ export function Story({ deck, ctx }: { deck: SlideDef[]; ctx: StoryCtx }) {
 
   /* ----- backdrop layers: push one per colour change, keep the last few */
   const [layers, setLayers] = useState<Layer[]>([{ key: 0, color: slide.theme.bg, from: "right" }]);
-  useEffect(() => {
-    setLayers((ls) => {
-      const top = ls[ls.length - 1];
-      if (top.color === slide.theme.bg) return ls;
-      return [...ls, { key: top.key + 1, color: slide.theme.bg, from }].slice(-3);
-    });
-  }, [slide.theme.bg, from]);
+  const top = layers[layers.length - 1];
+  if (top.color !== slide.theme.bg) {
+    setLayers([...layers, { key: top.key + 1, color: slide.theme.bg, from }].slice(-3));
+  }
 
   /* ----- slots → layout → targets */
   const [slots, setSlots] = useState<Record<string, Rect>>({});
@@ -177,11 +174,9 @@ export function Story({ deck, ctx }: { deck: SlideDef[]; ctx: StoryCtx }) {
     [slide, slot, viewport, ctx],
   );
   // Until a new slide's slot is measured, the squares hold their last arrangement.
-  const held = useRef<Target[] | null>(null);
-  const targets = layout?.targets ?? held.current;
-  useEffect(() => {
-    if (layout) held.current = layout.targets;
-  }, [layout]);
+  const [held, setHeld] = useState<Target[] | null>(null);
+  if (layout && layout.targets !== held) setHeld(layout.targets);
+  const targets = layout?.targets ?? held;
 
   const pulse = useMemo(
     () => (slide.pulse ? ctx.cells.map((c) => (c.pad ? null : ((c.week + c.weekday * 1.5) * 0.04) % 1.7)) : null),
@@ -189,16 +184,19 @@ export function Story({ deck, ctx }: { deck: SlideDef[]; ctx: StoryCtx }) {
   );
 
   /* ----- auto-play: off by default */
-  const [playing, setPlaying] = useState(false);
+  const [playing, setAutoPlay] = useState(false);
+  // It stops on its own at the last slide (and stays stopped if you step back).
+  if (playing && i >= last) setAutoPlay(false);
   useEffect(() => {
     if (!playing) return;
-    if (i >= last) {
-      setPlaying(false);
-      return;
-    }
     const t = window.setTimeout(() => go(i + 1, "right"), AUTO_MS);
     return () => window.clearTimeout(t);
-  }, [playing, i, last, go]);
+  }, [playing, i, go]);
+  const togglePlay = () => {
+    if (playing) return setAutoPlay(false);
+    if (i >= last) go(0, "left");
+    setAutoPlay(true);
+  };
 
   /* ----- keyboard */
   useEffect(() => {
@@ -341,7 +339,7 @@ export function Story({ deck, ctx }: { deck: SlideDef[]; ctx: StoryCtx }) {
                 <IconButton
                   label={playing ? "Pause auto-play" : "Auto-play the slides"}
                   pressed={playing}
-                  onClick={() => setPlaying((p) => !p)}
+                  onClick={togglePlay}
                 >
                   {playing ? <path d="M5 4h3.5v12H5zM11.5 4H15v12h-3.5z" /> : <path d="M6 3.5v13L16 10z" />}
                 </IconButton>
