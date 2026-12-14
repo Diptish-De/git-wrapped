@@ -78,6 +78,7 @@ type CalendarOpts = {
   skip?: Set<number>;
   delay?: (c: Cell) => number;
   valign?: "center" | "start" | "end";
+  align?: "center" | "start";
 };
 
 const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -104,7 +105,7 @@ export function calendarLayout({ cells, slot }: LayoutInput, opts: CalendarOpts 
   const bandH = labelH + 7 * pitch;
   const gridW = perBand * pitch;
   const gridH = bands * bandH + (bands - 1) * bandGap;
-  const x0 = slot.x + (slot.w - gridW) / 2;
+  const x0 = opts.align === "start" ? slot.x : slot.x + (slot.w - gridW) / 2;
   const valign = opts.valign ?? "center";
   const y0 =
     valign === "start" ? slot.y : valign === "end" ? slot.y + slot.h - gridH : slot.y + (slot.h - gridH) / 2;
@@ -223,29 +224,35 @@ export function streakLayout(input: LayoutInput, streak: { start: number; length
   const inStreak = (c: Cell) => !c.pad && c.day >= streak.start && c.day < streak.start + streak.length;
   const skip = new Set(cells.filter(inStreak).map((c) => c.i));
 
-  const stripH = Math.max(36, Math.min(130, slot.h * 0.24, (slot.w / 53) * 7 + 2));
+  const stripPitch = Math.min(16, slot.w / 53);
+  const stripH = stripPitch * 7;
   const gap = Math.max(18, slot.h * 0.06);
-  const mini = calendarLayout(
-    { ...input, slot: { x: slot.x, y: slot.y + slot.h - stripH, w: slot.w, h: stripH } },
-    { bands: 1, labels: false, maxPitch: 16, skip, opacity: () => DIM, delay: () => 0 },
-  );
 
-  const area = { x: slot.x, y: slot.y, w: slot.w, h: slot.h - stripH - gap };
+  // The bar: as few rows as possible while the squares stay a decent size.
+  const area = { w: slot.w, h: slot.h - stripH - gap };
   const L = streak.length;
-  let pitch = 4;
-  let C = 1;
-  for (let p = 48; p >= 4; p -= 0.5) {
-    const c = Math.max(1, Math.floor(area.w / p));
-    if (Math.ceil(L / c) * p <= area.h) {
-      pitch = p;
-      C = c;
-      break;
-    }
+  const minPitch = Math.max(14, Math.min(28, area.w / 22));
+  let C = L;
+  let pitch = Math.min(area.w / L, area.h, 48);
+  for (let rows = 1; rows <= L; rows++) {
+    const c = Math.ceil(L / rows);
+    const p = Math.min(area.w / c, area.h / rows, 48);
+    C = c;
+    pitch = p;
+    if (p >= minPitch || rows * p * 1.02 >= area.h) break;
   }
-  C = Math.min(C, L);
   const R = Math.ceil(L / C);
-  const x0 = area.x;
-  const y0 = area.y + area.h - R * pitch; // sits just above the strip
+
+  // Bar, gap, strip: one group, centred in the slot.
+  const groupH = R * pitch + gap + stripH;
+  const top = slot.y + Math.max(0, (slot.h - groupH) / 2);
+  const x0 = slot.x;
+  const y0 = top;
+
+  const mini = calendarLayout(
+    { ...input, slot: { x: slot.x, y: top + R * pitch + gap, w: slot.w, h: stripH } },
+    { bands: 1, labels: false, maxPitch: 16, skip, opacity: () => DIM, delay: () => 0, align: "start", valign: "start" },
+  );
 
   const targets = mini.targets.map((t, i) => {
     const c = cells[i];
