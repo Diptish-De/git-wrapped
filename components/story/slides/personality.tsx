@@ -1,10 +1,10 @@
 "use client";
 
-import { FRAMED, personalityLayout } from "@/lib/layouts";
+import { FRAMED, huddleLayout, personalityLayout } from "@/lib/layouts";
 import { themes } from "@/lib/tokens";
 import { Slot } from "../slot";
 import type { SlideDef, SlideProps } from "../types";
-import { Frame, Item, Reveal } from "../ui";
+import { Frame, Item, Reveal, Scramble } from "../ui";
 
 function Words({ ctx }: SlideProps) {
   const p = ctx.wrap!.stats.personality;
@@ -12,7 +12,7 @@ function Words({ ctx }: SlideProps) {
     <Reveal delay={0.7} stagger={0.5}>
       <Item className="type-body text-[1.1rem] sm:text-2xl">Your coder personality</Item>
       <Item as="h2" hero className="type-display mt-2 max-w-[9ch] text-[clamp(3.2rem,16vw,10.5rem)] leading-[0.88]">
-        {p.name}
+        <Scramble text={p.name} delay={1.15} />
       </Item>
       <Item as="p" className="type-display mt-5 max-w-[22ch] text-[clamp(1.4rem,5.6vw,2.7rem)] leading-[1.05]">
         {p.line}
@@ -24,7 +24,22 @@ function Words({ ctx }: SlideProps) {
   );
 }
 
+/** The drumroll: every square huddles up and breathes while we "decide". */
+function Prelude() {
+  return (
+    <Frame>
+      <Reveal delay={0.2}>
+        <Item as="p" className="type-display max-w-[16ch] text-[clamp(2rem,8vw,4.5rem)] leading-[0.95]">
+          Reading your squares like tea leaves…
+        </Item>
+      </Reveal>
+      <Slot name="prelude" className="mt-6 min-h-0 flex-1" />
+    </Frame>
+  );
+}
+
 function PersonalityContent(props: SlideProps) {
+  if (props.phase === "prelude") return <Prelude />;
   const framed = FRAMED.includes(props.ctx.wrap!.stats.personality.id);
   if (framed) {
     // The year runs around the edge like a frame, and you're the picture.
@@ -51,4 +66,5 @@ export const personalitySlide: SlideDef = {
   theme: themes.personality,
   layout: (input, ctx) => personalityLayout(input, ctx.wrap!.stats.personality.id),
   Content: PersonalityContent,
+  prelude: { ms: 1900, layout: huddleLayout },
 };

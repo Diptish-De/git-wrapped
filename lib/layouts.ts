@@ -30,7 +30,13 @@ export type Label = {
   strong?: boolean;
 };
 
-export type LayoutResult = { targets: Target[]; labels?: Label[]; boxes?: Record<string, Rect> };
+export type LayoutResult = {
+  targets: Target[];
+  labels?: Label[];
+  boxes?: Record<string, Rect>;
+  /** Per-square delays (s) for a breathing pulse; null squares hold still. */
+  pulse?: (number | null)[];
+};
 
 export type LayoutInput = { cells: Cell[]; slot: Rect; viewport: { w: number; h: number } };
 
@@ -668,6 +674,40 @@ export function personalityLayout(input: LayoutInput, id: PersonalityId): Layout
 /* ------------------------------------------------------------------ helpers */
 
 /** Everything hidden: used while a slot hasn't been measured yet. */
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+
+/**
+ * The drumroll before the personality: every day crowds into one sunflower, busiest at the
+ * heart, and breathes in rings from the middle out while we "think".
+ */
+export function huddleLayout({ cells, slot }: LayoutInput): LayoutResult {
+  const days = realDays(cells).sort((a, b) => b.count - a.count || a.day - b.day);
+  const n = days.length;
+  // A sunflower of n seeds with spacing c fills a disc of radius c·√n.
+  const c = Math.min(11, (Math.min(slot.w, slot.h) * 0.44) / Math.sqrt(Math.max(1, n)));
+  const pitch = c * Math.sqrt(Math.PI); // the area each seed gets, as a square
+  const half = fullSize(pitch) / 2;
+  const cx = slot.x + slot.w / 2;
+  const cy = slot.y + slot.h / 2;
+  const targets = cells.map(() => hidden());
+  const pulse: (number | null)[] = cells.map(() => null);
+  days.forEach((d, k) => {
+    const rad = c * Math.sqrt(k + 0.5);
+    const a = k * GOLDEN_ANGLE;
+    const ring = Math.sqrt(k / n);
+    targets[d.i] = place(
+      cx + rad * Math.cos(a) - half,
+      cy + rad * Math.sin(a) - half,
+      pitch,
+      Math.max(0.42, levelSize(d)),
+      d.future ? DIM : 1,
+      ring * 0.3,
+    );
+    pulse[d.i] = 0.25 + ring * 0.85;
+  });
+  return { targets, pulse };
+}
+
 export function emptyLayout(cells: Cell[]): LayoutResult {
   return { targets: cells.map(hidden) };
 }

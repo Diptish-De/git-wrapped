@@ -4,6 +4,7 @@ import {
   apportion,
   busiestLayout,
   calendarLayout,
+  huddleLayout,
   languageLayout,
   personalityLayout,
   pixelTextLayout,
@@ -124,6 +125,25 @@ describe.each(slots)("layouts on %s", (_, slot, viewport) => {
     const res = waffleLayout(input, 120);
     const full = Math.max(...visible(res).map((t) => t.s));
     expect(visible(res).filter((t) => t.s === full)).toHaveLength(120);
+  });
+
+  it("huddle gathers every day into a disc, busiest at the heart, breathing outward", () => {
+    const res = huddleLayout(input);
+    expect(res.targets).toHaveLength(371);
+    expect(visible(res)).toHaveLength(365);
+    inside(res, slot);
+    noOverlaps(res);
+    const cx = slot.x + slot.w / 2;
+    const cy = slot.y + slot.h / 2;
+    const dist = (i: number) => {
+      const t = res.targets[i];
+      return Math.hypot(t.x + t.s / 2 - cx, t.y + t.s / 2 - cy);
+    };
+    const busiest = cells.reduce((a, b) => (b.count > a.count ? b : a));
+    const quietest = cells.filter((c) => !c.pad && c.future).at(-1)!;
+    expect(dist(busiest.i)).toBeLessThan(dist(quietest.i));
+    expect(res.pulse![busiest.i]!).toBeLessThan(res.pulse![quietest.i]!);
+    expect(res.pulse![0]).toBeNull();
   });
 
   it.each(["blank", "streak", "december", "weekend", "steady", "sprinter", "sidequest", "regular"] as const)(

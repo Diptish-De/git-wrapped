@@ -19,7 +19,10 @@ export type Nav = {
   count: number;
 };
 
-export type SlideProps = { ctx: StoryCtx; layout: LayoutResult | null; nav: Nav };
+/** A slide with a prelude shows it first ("prelude"), then its real content ("main"). */
+export type Phase = "prelude" | "main";
+
+export type SlideProps = { ctx: StoryCtx; layout: LayoutResult | null; nav: Nav; phase?: Phase };
 
 export type SlideDef = {
   id: string;
@@ -32,4 +35,10 @@ export type SlideDef = {
   Underlay?: ComponentType<SlideProps>;
   /** Squares pulse in a wave while we wait (loading only). */
   pulse?: boolean;
+  /**
+   * A beat before the reveal, played on the first visit (and never with reduced motion).
+   * Its content renders with phase "prelude" and measures `<Slot name="prelude">`.
+   * Moving forward during it skips to the reveal instead of leaving the slide.
+   */
+  prelude?: { ms: number; layout: (input: LayoutInput, ctx: StoryCtx) => LayoutResult };
 };

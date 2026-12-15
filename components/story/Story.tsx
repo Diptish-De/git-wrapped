@@ -137,14 +137,46 @@ export function Story({ deck, ctx }: { deck: SlideDef[]; ctx: StoryCtx }) {
   const [shock, setShock] = useState<Shock | null>(null);
   const shockAt = useCallback((x: number, y: number) => setShock((s) => ({ x, y, n: (s?.n ?? 0) + 1 })), []);
 
+  /* ----- slots (measured by each slide's <Slot>) */
+  const [slots, setSlots] = useState<Record<string, Rect>>({});
+  const registry = useMemo(
+    () => ({
+      register: (id: string, rect: Rect) =>
+        setSlots((prev) => (sameRect(prev[id], rect) ? prev : { ...prev, [id]: rect })),
+    }),
+    [],
+  );
+
+  /* ----- a slide's prelude (the personality drumroll) plays once, then bursts into the reveal */
+  const [played, setPlayed] = useState<ReadonlySet<string>>(() => new Set());
+  const prelude = !reduced && slide.prelude && !played.has(slide.id) ? slide.prelude : null;
+  const slotKey = prelude ? `${slide.id}:prelude` : slide.id;
+  const slot = slots[slotKey];
+  const latestSlot = useRef(slot);
+  useEffect(() => {
+    latestSlot.current = slot;
+  });
+  const reveal = useCallback(() => {
+    setPlayed((p) => new Set(p).add(slide.id));
+    const r = latestSlot.current;
+    if (r) shockAt(r.x + r.w / 2, r.y + r.h / 2);
+  }, [slide.id, shockAt]);
+  useEffect(() => {
+    if (!prelude) return;
+    const t = window.setTimeout(reveal, prelude.ms);
+    return () => window.clearTimeout(t);
+  }, [prelude, reveal]);
+
   const go = useCallback(
     (to: number, side: Side, at?: { x: number; y: number }) => {
+      // Mid-drumroll, "next" means "show me", not "skip it".
+      if (prelude && to > i) return reveal();
       const target = Math.max(0, Math.min(last, to));
       if (target === i) return;
       setNav((s) => ({ ...s, index: target, from: side }));
       shockAt(at?.x ?? (side === "right" ? window.innerWidth : 0), at?.y ?? window.innerHeight / 2);
     },
-    [i, last, shockAt],
+    [i, last, prelude, reveal, shockAt],
   );
   const nav: Nav = useMemo(
     () => ({
@@ -165,29 +197,21 @@ export function Story({ deck, ctx }: { deck: SlideDef[]; ctx: StoryCtx }) {
     setLayers([...layers, { key: top.key + 1, color: slide.theme.bg, from }].slice(-3));
   }
 
-  /* ----- slots → layout → targets */
-  const [slots, setSlots] = useState<Record<string, Rect>>({});
-  const registry = useMemo(
-    () => ({
-      register: (id: string, rect: Rect) =>
-        setSlots((prev) => (sameRect(prev[id], rect) ? prev : { ...prev, [id]: rect })),
-    }),
-    [],
-  );
-  const slot = slots[slide.id];
+  /* ----- slot → layout → targets */
   const layout: LayoutResult | null = useMemo(
-    () => (slot && viewport.w ? slide.layout({ cells: ctx.cells, slot, viewport }, ctx) : null),
-    [slide, slot, viewport, ctx],
+    () => (slot && viewport.w ? (prelude ?? slide).layout({ cells: ctx.cells, slot, viewport }, ctx) : null),
+    [slide, prelude, slot, viewport, ctx],
   );
   // Until a new slide's slot is measured, the squares hold their last arrangement.
   const [held, setHeld] = useState<Target[] | null>(null);
   if (layout && layout.targets !== held) setHeld(layout.targets);
   const targets = layout?.targets ?? held;
 
-  const pulse = useMemo(
+  const wave = useMemo(
     () => (slide.pulse ? ctx.cells.map((c) => (c.pad ? null : ((c.week + c.weekday * 1.5) * 0.04) % 1.7)) : null),
     [slide.pulse, ctx.cells],
   );
+  const pulse = layout?.pulse ?? wave;
 
   /* ----- auto-play: off by default */
   const [playing, setAutoPlay] = useState(false);
@@ -305,7 +329,7 @@ export function Story({ deck, ctx }: { deck: SlideDef[]; ctx: StoryCtx }) {
         <div className="absolute inset-0" aria-live="polite">
           <AnimatePresence initial={false}>
             <motion.section
-              key={slide.id}
+              key={slotKey}
               className="absolute inset-0"
               aria-roledescription="slide"
               aria-label={chrome ? `${i + 1} of ${deck.length}: ${slide.title}` : slide.title}
@@ -313,7 +337,7 @@ export function Story({ deck, ctx }: { deck: SlideDef[]; ctx: StoryCtx }) {
               exit={{ opacity: 0, transition: { duration: 0.16 } }}
             >
               <SlideIdContext.Provider value={slide.id}>
-                <Content ctx={ctx} layout={layout} nav={nav} />
+                <Content ctx={ctx} layout={layout} nav={nav} phase={prelude ? "prelude" : "main"} />
               </SlideIdContext.Provider>
             </motion.section>
           </AnimatePresence>

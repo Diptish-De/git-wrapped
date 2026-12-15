@@ -146,6 +146,69 @@ export function CountUp({
   );
 }
 
+const UPPER = "ABCDEFGHKMNOPRSTUVWXZ";
+const LOWER = "abcdeghkmnopqrsuvwxz";
+const pick = (set: string) => set[Math.floor(Math.random() * set.length)];
+
+/** `text` with everything past the first `settled` letters swapped for random ones (same case). */
+function jumble(text: string, settled: number) {
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (i < settled || !/\p{L}/u.test(ch)) out += ch;
+    else out += ch === ch.toUpperCase() ? pick(UPPER) : pick(LOWER);
+  }
+  return out;
+}
+
+/**
+ * Text that decodes itself: random letters lock into the real ones, left to right. The real
+ * text holds the space (so nothing reflows) and is what screen readers get.
+ */
+export function Scramble({ text, delay = 0, duration = 0.9 }: { text: string; delay?: number; duration?: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const reduced = useReducedMotion();
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (reduced) {
+      el.textContent = text;
+      return;
+    }
+    el.textContent = jumble(text, 0);
+    let tick = -1;
+    const controls = animate(0, 1, {
+      delay,
+      duration,
+      ease: "linear",
+      onUpdate: (p) => {
+        // About 24 changes a second reads as flicker without becoming noise.
+        const t = Math.floor(p * duration * 24);
+        if (t === tick) return;
+        tick = t;
+        el.textContent = jumble(text, Math.floor(text.length * Math.min(1, p * 1.15)));
+      },
+      onComplete: () => {
+        el.textContent = text;
+      },
+    });
+    return () => controls.stop();
+  }, [text, delay, duration, reduced]);
+
+  return (
+    <>
+      <span aria-hidden className="relative inline-block">
+        <span className="invisible">{text}</span>
+        <span ref={ref} className="absolute inset-0">
+          {text}
+        </span>
+      </span>
+      <span className="sr-only">{text}</span>
+    </>
+  );
+}
+
 /** Small labels the layouts place (months, weekdays, languages), in viewport coordinates. */
 export function Labels({
   labels,

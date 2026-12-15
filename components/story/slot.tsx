@@ -11,11 +11,13 @@ export const SlideIdContext = createContext<string>("");
 /**
  * Reserves the part of a slide the squares will fill. The story measures it (in viewport px)
  * and hands the rectangle to the slide's layout. Keep it out of transformed ancestors.
+ * A named slot (a slide's prelude) registers as "slide:name".
  */
-export function Slot({ className }: { className?: string }) {
+export function Slot({ className, name }: { className?: string; name?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const registry = useContext(SlotContext);
-  const id = useContext(SlideIdContext);
+  const slide = useContext(SlideIdContext);
+  const id = name ? `${slide}:${name}` : slide;
 
   useLayoutEffect(() => {
     const el = ref.current;
