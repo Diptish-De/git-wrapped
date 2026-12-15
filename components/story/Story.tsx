@@ -14,7 +14,7 @@ import {
 } from "react";
 import type { LayoutResult, Rect, Target } from "@/lib/layouts";
 import { springSoft } from "@/lib/tokens";
-import { Field } from "./Field";
+import { Field, type Shock } from "./Field";
 import { SlideIdContext, SlotContext } from "./slot";
 import type { Nav, SlideDef, StoryCtx } from "./types";
 
@@ -133,13 +133,18 @@ export function Story({ deck, ctx }: { deck: SlideDef[]; ctx: StoryCtx }) {
   const slide = deck[Math.min(i, deck.length - 1)];
   const last = deck.length - 1;
 
+  /* ----- every move sends a shockwave through the squares, from your tap (or that edge) */
+  const [shock, setShock] = useState<Shock | null>(null);
+  const shockAt = useCallback((x: number, y: number) => setShock((s) => ({ x, y, n: (s?.n ?? 0) + 1 })), []);
+
   const go = useCallback(
-    (to: number, side: Side) =>
-      setNav((s) => {
-        const target = Math.max(0, Math.min(last, to));
-        return target === s.index ? s : { ...s, index: target, from: side };
-      }),
-    [last],
+    (to: number, side: Side, at?: { x: number; y: number }) => {
+      const target = Math.max(0, Math.min(last, to));
+      if (target === i) return;
+      setNav((s) => ({ ...s, index: target, from: side }));
+      shockAt(at?.x ?? (side === "right" ? window.innerWidth : 0), at?.y ?? window.innerHeight / 2);
+    },
+    [i, last, shockAt],
   );
   const nav: Nav = useMemo(
     () => ({
@@ -250,12 +255,13 @@ export function Story({ deck, ctx }: { deck: SlideDef[]; ctx: StoryCtx }) {
     if (!p || p.ignore || deck.length < 2) return;
     const dx = e.clientX - p.x;
     const dy = e.clientY - p.y;
+    const at = { x: e.clientX, y: e.clientY };
     if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-      if (dx < 0) go(i + 1, "right");
-      else go(i - 1, "left");
+      if (dx < 0) go(i + 1, "right", at);
+      else go(i - 1, "left", at);
     } else if (Math.hypot(dx, dy) < 12) {
-      if (e.clientX > window.innerWidth / 2) go(i + 1, "right");
-      else go(i - 1, "left");
+      if (e.clientX > window.innerWidth / 2) go(i + 1, "right", at);
+      else go(i - 1, "left", at);
     }
   };
 
@@ -291,6 +297,7 @@ export function Story({ deck, ctx }: { deck: SlideDef[]; ctx: StoryCtx }) {
           reduced={reduced}
           scene={slide.id}
           viewport={viewport}
+          shock={shock}
         />
 
         <h1 className="sr-only">{`@${ctx.login}'s ${ctx.wrap?.year ?? 2026} on GitHub`}</h1>

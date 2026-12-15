@@ -14,6 +14,9 @@ const cornerFor = (s: number) => Math.min(s * 0.14, 6);
 /** The same corner as an element radius, before the element is scaled to `s`. */
 const radiusFor = (s: number) => (s <= 0 ? 3 : cornerFor(s) / (s / BASE));
 
+/** A shockwave through the squares from a viewport point; a new `n` sends a new one. */
+export type Shock = { x: number; y: number; n: number };
+
 type FieldProps = {
   targets: Target[] | null;
   color: string;
@@ -23,13 +26,14 @@ type FieldProps = {
   /** Changes on every slide: reduced motion crossfades between scenes on it. */
   scene: string;
   viewport: { w: number; h: number };
+  shock?: Shock | null;
 };
 
 /**
  * The 371 squares. One persistent set that every slide re-targets, so moving between slides
  * is the year physically rearranging itself.
  */
-export function Field({ targets, color, pulse, reduced, scene, viewport }: FieldProps) {
+export function Field({ targets, color, pulse, reduced, scene, viewport, shock }: FieldProps) {
   if (!targets) return null;
 
   if (reduced) {
@@ -64,7 +68,9 @@ export function Field({ targets, color, pulse, reduced, scene, viewport }: Field
     );
   }
 
-  return <CanvasField targets={targets} color={color} pulse={pulse ?? null} viewport={viewport} />;
+  return (
+    <CanvasField targets={targets} color={color} pulse={pulse ?? null} viewport={viewport} shock={shock ?? null} />
+  );
 }
 
 /* --------------------------------------------------------------- moving field */
@@ -102,6 +108,19 @@ const colorEase = cubicBezier(0.2, 0.8, 0.2, 1);
 const easeInOut = cubicBezier(0.42, 0, 0.58, 1);
 const canRoundRect = typeof Path2D !== "undefined" && "roundRect" in Path2D.prototype;
 
+/* The field reacts to you: every tap sends a ring through it, and squares swell under the cursor. */
+const WAVE_SPEED = 1500; // px per second
+const WAVE_BAND = 85; // ring thickness, px
+const WAVE_LIFE = 1000; // ms
+const WAVE_PUSH = 16; // px a square is shoved outward at the crest
+const WAVE_GROW = 0.5;
+const LENS_RADIUS = 160;
+const LENS_POWER = 0.9; // magnification right under the cursor is 1 + this
+/** Big squares (the busiest day) react less, so they nudge rather than balloon over the words. */
+const reach = (size: number) => Math.min(1, 36 / Math.max(1, size));
+
+type Wave = { x: number; y: number; t0: number };
+
 /** Per-square motion state in flat arrays: from → to, starting at `start` (ms). */
 type Sim = {
   n: number;
@@ -114,6 +133,9 @@ type Sim = {
   busyUntil: number;
   pulsing: boolean;
   color: { from: string; to: string; start: number; mix: (p: number) => string };
+  waves: Wave[];
+  /** Cursor position, whether it's over the page, and how far the lens has eased in (0–1). */
+  lens: { x: number; y: number; on: boolean; k: number };
   dirty: boolean;
 };
 
@@ -129,6 +151,8 @@ function createSim(n: number): Sim {
     busyUntil: 0,
     pulsing: false,
     color: { from: "", to: "", start: 0, mix: () => "" },
+    waves: [],
+    lens: { x: 0, y: 0, on: false, k: 0 },
     dirty: true,
   };
 }
@@ -197,11 +221,13 @@ function CanvasField({
   color,
   pulse,
   viewport,
+  shock,
 }: {
   targets: Target[];
   color: string;
   pulse: (number | null)[] | null;
   viewport: { w: number; h: number };
+  shock: Shock | null;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   // Mutable motion state, made on first use: effects re-target it, frames read it.
@@ -233,6 +259,35 @@ function CanvasField({
     if (sim.current) sim.current.dirty = true;
   }, [viewport.w, viewport.h]);
 
+  useEffect(() => {
+    if (!shock) return;
+    const s = (sim.current ??= createSim(n));
+    s.waves = [...s.waves.slice(-3), { x: shock.x, y: shock.y, t0: performance.now() }];
+    s.dirty = true;
+  }, [n, shock]);
+
+  // The lens is for a mouse: on touch there's no hovering, only the tap's shockwave.
+  useEffect(() => {
+    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    const move = (e: PointerEvent) => {
+      const s = sim.current;
+      if (!s || e.pointerType !== "mouse") return;
+      s.lens.x = e.clientX;
+      s.lens.y = e.clientY;
+      s.lens.on = true;
+      s.dirty = true;
+    };
+    const out = (e: MouseEvent) => {
+      if (!e.relatedTarget && sim.current) sim.current.lens.on = false;
+    };
+    window.addEventListener("pointermove", move, { passive: true });
+    document.addEventListener("mouseout", out);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      document.removeEventListener("mouseout", out);
+    };
+  }, []);
+
   useAnimationFrame(() => {
     const s = sim.current;
     const ctx = canvas.current?.getContext("2d");
@@ -240,7 +295,12 @@ function CanvasField({
     const out = SCRATCH;
     const now = performance.now();
     const colorP = Math.min(1, (now - s.color.start) / COLOR_MS);
-    if (!s.dirty && !s.pulsing && now > s.busyUntil && colorP >= 1) return;
+    s.waves = s.waves.filter((w) => now - w.t0 < WAVE_LIFE);
+    const lens = s.lens;
+    const goal = lens.on ? 1 : 0;
+    const easing = lens.k !== goal;
+    lens.k = Math.abs(goal - lens.k) < 0.01 ? goal : lens.k + (goal - lens.k) * 0.14;
+    if (!s.dirty && !s.pulsing && now > s.busyUntil && colorP >= 1 && !s.waves.length && !easing) return;
     s.dirty = false;
 
     ctx.clearRect(0, 0, viewport.w, viewport.h);
@@ -249,8 +309,46 @@ function CanvasField({
     const levels = new Map<number, Path2D>();
     for (let i = 0; i < s.n; i++) {
       sample(s, i, now, out);
-      const [x, y, size, o] = out;
+      let [x, y, size] = out;
+      const o = out[3];
       if (size < 0.25 || o < 0.01) continue;
+
+      // Shockwaves shove squares outward and swell them as the ring passes.
+      let cx = x + size / 2;
+      let cy = y + size / 2;
+      let grow = 0;
+      for (const w of s.waves) {
+        const age = now - w.t0;
+        const dx = cx - w.x;
+        const dy = cy - w.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const u = (d - (WAVE_SPEED * age) / 1000) / WAVE_BAND;
+        if (u < -3 || u > 3) continue;
+        const fade = 1 - age / WAVE_LIFE;
+        const k = Math.exp(-u * u) * fade * fade;
+        cx += (dx / d) * k * WAVE_PUSH;
+        cy += (dy / d) * k * WAVE_PUSH;
+        grow += WAVE_GROW * k;
+      }
+      if (grow > 0) size *= 1 + grow * reach(size);
+
+      // The cursor is a fisheye: radius u maps to u + a·u·(1−u)², so squares spread out
+      // as they grow (never piling up), shrink a touch at the rim, and match at the edge.
+      if (lens.k > 0) {
+        const dx = cx - lens.x;
+        const dy = cy - lens.y;
+        const u = Math.hypot(dx, dy) / LENS_RADIUS;
+        if (u < 1) {
+          const a = LENS_POWER * lens.k;
+          const spread = 1 + a * (1 - u) * (1 - u);
+          const scale = 1 + a * (1 - u) * (1 - 3 * u); // the radial stretch, the tighter of the two
+          cx = lens.x + dx * spread;
+          cy = lens.y + dy * spread;
+          size *= scale > 1 ? 1 + (scale - 1) * reach(size) : scale;
+        }
+      }
+      x = cx - size / 2;
+      y = cy - size / 2;
       const level = Math.round(o * 64);
       let path = levels.get(level);
       if (!path) levels.set(level, (path = new Path2D()));
