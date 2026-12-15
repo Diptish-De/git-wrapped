@@ -6,6 +6,7 @@ import { CardFace } from "@/components/share/CardFace";
 import { cardData, cardGrid, fitCard } from "@/lib/card";
 import { calendarLayout } from "@/lib/layouts";
 import { color, spring, themes } from "@/lib/tokens";
+import { sfx } from "../../sound/sfx";
 import { Slot } from "../slot";
 import type { SlideDef, SlideProps } from "../types";
 import { Frame, Item, Reveal } from "../ui";
@@ -40,9 +41,11 @@ function Actions({ login, year, onRestart }: { login: string; year: number; onRe
       a.remove();
       later(() => URL.revokeObjectURL(href), 10_000);
       setDl("done");
+      sfx.chime();
       later(() => setDl("idle"), 2500);
     } catch {
       setDl("error");
+      sfx.uhoh();
     }
   }
 
@@ -52,6 +55,7 @@ function Actions({ login, year, onRestart }: { login: string; year: number; onRe
     try {
       await navigator.clipboard.writeText(link);
       setCopy("done");
+      sfx.blip();
       later(() => setCopy("idle"), 2500);
     } catch {
       setCopy("manual");

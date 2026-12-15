@@ -6,6 +6,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { num } from "@/lib/format";
 import type { Label } from "@/lib/layouts";
 import { countUpEase, spring } from "@/lib/tokens";
+import { sfx } from "../sound/sfx";
 
 /** Story chrome (progress + controls) takes this much at the top. */
 export function Frame({ children, className = "" }: { children: ReactNode; className?: string }) {
@@ -125,13 +126,19 @@ export function CountUp({
       return;
     }
     el.textContent = format(0);
+    let shown = 0;
     const controls = animate(0, value, {
       duration: Math.min(1.5, 0.85 + Math.log10(value + 1) * 0.2),
       delay,
       ease: countUpEase as unknown as [number, number, number, number],
       onUpdate: (v) => {
-        el.textContent = format(Math.max(0, Math.round(v)));
+        const n = Math.max(0, Math.round(v));
+        if (n === shown) return;
+        shown = n;
+        el.textContent = format(n);
+        sfx.tick(n / value);
       },
+      onComplete: () => sfx.ding(),
     });
     return () => controls.stop();
   }, [value, delay, reduced]);
@@ -188,6 +195,7 @@ export function Scramble({ text, delay = 0, duration = 0.9 }: { text: string; de
         if (t === tick) return;
         tick = t;
         el.textContent = jumble(text, Math.floor(text.length * Math.min(1, p * 1.15)));
+        sfx.flick();
       },
       onComplete: () => {
         el.textContent = text;

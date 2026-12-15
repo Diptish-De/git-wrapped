@@ -109,13 +109,18 @@ set `NEXT_PUBLIC_SITE_URL`. To run a public demo without a token, set `WRAP_DEMO
   every square (`lib/layouts.ts`). The moving squares are drawn on one canvas, each playing
   the same framer-motion spring (stiffness 120, damping 18) with its own delay, so a phone
   never has 371 elements to restyle.
+- **Sound is synthesised, not downloaded.** Every effect (the note each slide plays, count-up
+  ticks, the drumroll and ta-da before your personality, the key drops on the landing page)
+  is built from oscillators and filtered noise with the Web Audio API
+  (`components/sound/voices.ts`). Nothing plays before the first tap or key press. Sound is
+  on by default; the speaker button or M mutes it, and the choice is remembered.
 - **Share images** come from `next/og`. `/api/card?login=` is the 1080×1920 download and
   `/u/[login]/opengraph-image` is the 1200×630 link preview. Both use the same card model
   as the summary slide (`lib/card.ts`).
 
 ```
 app/            pages, the API routes and link previews
-components/     landing, the story engine (Story, Field, slides) and the card
+components/     landing, the story engine (Story, Field, slides), the card and sound
 lib/            GitHub client, cache, stats, layouts, card model, demo data, tokens
 assets/fonts/   static font files for the share images (SIL Open Font License)
 ```
@@ -123,9 +128,12 @@ assets/fonts/   static font files for the share images (SIL Open Font License)
 ## Accessibility and motion
 
 - Every colour pair is tested for WCAG AA contrast (`lib/tokens.test.ts`).
-- Keyboard: ←/→, Page Up/Down, Space, Home/End and Escape. Focus is always visible.
+- Keyboard: ←/→, Page Up/Down, Space, Home/End, Escape, and M to mute. Focus is always
+  visible.
 - Screen readers get each slide's text and final numbers, not the animation.
-- With reduced motion on, slides crossfade instead of flying.
+- Sounds are short (the longest, the drumroll, is under two seconds), never carry meaning on
+  their own, and can be muted.
+- With reduced motion on, slides crossfade instead of flying, and the drumroll is skipped.
 
 Lighthouse on a production build, story page (`/u/streaky`): 92 performance (mobile), 100
 (desktop), 100 accessibility, 100 best practices, 91 SEO. SEO loses a point because Next.js

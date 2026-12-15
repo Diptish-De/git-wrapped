@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { INVALID_LOGIN_MESSAGE, LOGIN_RE, normalizeLogin } from "@/lib/login";
 import { color } from "@/lib/tokens";
+import { sfx } from "../sound/sfx";
+import { SoundToggle } from "../sound/SoundToggle";
 import { RippleGrid, type RippleHandle } from "./RippleGrid";
 
 let measurer: CanvasRenderingContext2D | null = null;
@@ -44,16 +46,19 @@ export function Landing({ demo, initialLogin = "" }: { demo: boolean; initialLog
     const login = normalizeLogin(value);
     if (!login) {
       setError("Type a GitHub username first. Yours, or a friend’s.");
+      sfx.uhoh();
       input.current?.focus();
       return;
     }
     if (!LOGIN_RE.test(login)) {
       setError(INVALID_LOGIN_MESSAGE);
+      sfx.uhoh();
       input.current?.focus();
       return;
     }
     setGoing(true);
     rippleFromCaret(1.6);
+    sfx.launch();
     router.push(`/u/${encodeURIComponent(login)}`);
   }
 
@@ -62,9 +67,10 @@ export function Landing({ demo, initialLogin = "" }: { demo: boolean; initialLog
       <RippleGrid ref={grid} color={color.paper} />
 
       <main className="relative mx-auto flex min-h-dvh max-w-[1400px] flex-col justify-between px-5 pt-6 pb-5 sm:px-10 sm:pt-10 sm:pb-8">
-        <p className="type-body text-[0.95rem] sm:text-base">
-          Another app nobody asked for.
-        </p>
+        <div className="flex items-center justify-between gap-4">
+          <p className="type-body text-[0.95rem] sm:text-base">Another app nobody asked for.</p>
+          <SoundToggle className="text-[0.95rem] sm:text-base" />
+        </div>
 
         <div className="py-8">
           <h1 className="type-hero text-[clamp(5.2rem,27vw,8rem)] sm:text-[clamp(8rem,15.5vw,15.5rem)]">
@@ -98,6 +104,7 @@ export function Landing({ demo, initialLogin = "" }: { demo: boolean; initialLog
                     setValue(e.target.value);
                     setError(null);
                     rippleFromCaret(grew ? 1 : 0.45);
+                    sfx.key(e.target.value.length, grew);
                   }}
                   autoComplete="username"
                   autoCapitalize="none"

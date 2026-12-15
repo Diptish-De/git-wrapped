@@ -14,6 +14,8 @@ import {
 } from "react";
 import type { LayoutResult, Rect, Target } from "@/lib/layouts";
 import { springSoft } from "@/lib/tokens";
+import { sfx, toggleMuted, useMuted } from "../sound/sfx";
+import { SpeakerPaths } from "../sound/SoundToggle";
 import { Field, type Shock } from "./Field";
 import { SlideIdContext, SlotContext } from "./slot";
 import type { Nav, SlideDef, StoryCtx } from "./types";
@@ -121,6 +123,7 @@ const avatarSrc = (url: string) => (url.startsWith("data:") ? url : `${url}${url
 export function Story({ deck, ctx }: { deck: SlideDef[]; ctx: StoryCtx }) {
   const router = useRouter();
   const reduced = useReducedMotion();
+  const muted = useMuted();
   const viewport = useViewport();
 
   const [{ index, from, first }, setNav] = useState({ index: 0, from: "right" as Side, first: deck[0].id });
@@ -160,11 +163,16 @@ export function Story({ deck, ctx }: { deck: SlideDef[]; ctx: StoryCtx }) {
     setPlayed((p) => new Set(p).add(slide.id));
     const r = latestSlot.current;
     if (r) shockAt(r.x + r.w / 2, r.y + r.h / 2);
+    sfx.tada();
   }, [slide.id, shockAt]);
   useEffect(() => {
     if (!prelude) return;
     const t = window.setTimeout(reveal, prelude.ms);
-    return () => window.clearTimeout(t);
+    const stopRoll = sfx.drumroll(prelude.ms);
+    return () => {
+      window.clearTimeout(t);
+      stopRoll();
+    };
   }, [prelude, reveal]);
 
   const go = useCallback(
@@ -175,6 +183,8 @@ export function Story({ deck, ctx }: { deck: SlideDef[]; ctx: StoryCtx }) {
       if (target === i) return;
       setNav((s) => ({ ...s, index: target, from: side }));
       shockAt(at?.x ?? (side === "right" ? window.innerWidth : 0), at?.y ?? window.innerHeight / 2);
+      // Each slide has its own note up the scale, so tapping through plays a little tune.
+      sfx.step(target, target > i);
     },
     [i, last, prelude, reveal, shockAt],
   );
@@ -259,6 +269,10 @@ export function Story({ deck, ctx }: { deck: SlideDef[]; ctx: StoryCtx }) {
           break;
         case "Escape":
           router.push("/");
+          break;
+        case "m":
+        case "M":
+          toggleMuted();
           break;
       }
     };
@@ -374,6 +388,9 @@ export function Story({ deck, ctx }: { deck: SlideDef[]; ctx: StoryCtx }) {
                   onClick={togglePlay}
                 >
                   {playing ? <path d="M5 4h3.5v12H5zM11.5 4H15v12h-3.5z" /> : <path d="M6 3.5v13L16 10z" />}
+                </IconButton>
+                <IconButton label="Sound effects" pressed={!muted} onClick={toggleMuted}>
+                  <SpeakerPaths on={!muted} />
                 </IconButton>
                 <IconButton label="Close and pick another username" onClick={nav.exit}>
                   <path d="M5 5l10 10M15 5 5 15" stroke="currentColor" strokeWidth="2.2" />

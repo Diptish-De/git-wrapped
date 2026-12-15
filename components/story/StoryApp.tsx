@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { buildCells } from "@/lib/cells";
 import type { Wrap, WrapErrorBody } from "@/lib/types";
 import { YEAR } from "@/lib/year";
+import { sfx } from "../sound/sfx";
 import { buildDeck } from "./deck";
 import { errorSlide, loadingSlide, type StoryError } from "./slides/system";
 import { Story } from "./Story";
@@ -28,7 +29,12 @@ export function StoryApp({ login }: { login: string }) {
     const started = performance.now();
     const settle = (next: State) => {
       const wait = Math.max(0, MIN_LOADING_MS - (performance.now() - started));
-      window.setTimeout(() => !ctrl.signal.aborted && setState(next), wait);
+      window.setTimeout(() => {
+        if (ctrl.signal.aborted) return;
+        if (next.status === "ready") sfx.arrive();
+        else sfx.uhoh();
+        setState(next);
+      }, wait);
     };
     fetch(`/api/wrap?login=${encodeURIComponent(login)}`, { signal: ctrl.signal })
       .then(async (res) => {
