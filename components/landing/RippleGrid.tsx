@@ -15,6 +15,8 @@ type Ripple = { x: number; y: number; t0: number; strength: number };
 const SPEED = 820; // px / s
 const BAND = 70; // ring thickness, px
 const LIFE = 1.9; // s
+const LENS = 150; // cursor lens radius, px
+const LENS_POWER = 0.7; // magnification right under the cursor is 1 + this
 
 function seeded(seed: number) {
   let a = seed;
@@ -85,6 +87,27 @@ export function RippleGrid({ color, ref }: { color: string; ref?: Ref<RippleHand
     return () => window.removeEventListener("resize", layout);
   }, [layout]);
 
+  // With a mouse, the squares bulge under the cursor like a fisheye (the story's field does too).
+  const lens = useRef({ x: 0, y: 0, on: false, k: 0 });
+  useEffect(() => {
+    const l = lens.current;
+    if (reduced || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    const move = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      Object.assign(l, { x: e.clientX, y: e.clientY, on: true });
+    };
+    const out = (e: MouseEvent) => {
+      if (!e.relatedTarget) l.on = false;
+    };
+    window.addEventListener("pointermove", move, { passive: true });
+    document.addEventListener("mouseout", out);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      document.removeEventListener("mouseout", out);
+      l.on = false;
+    };
+  }, [reduced]);
+
   useImperativeHandle(
     ref,
     () => ({
@@ -116,26 +139,46 @@ export function RippleGrid({ color, ref }: { color: string; ref?: Ref<RippleHand
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = color;
 
+    const L = lens.current;
+    const goal = L.on ? 1 : 0;
+    L.k = Math.abs(goal - L.k) < 0.01 ? goal : L.k + (goal - L.k) * 0.12;
+
     for (const c of cells.current) {
       if (c.y > h + sq || c.y < -sq) continue;
       let a = c.base;
       if (!reduced && c.twinkle) a += 0.04 * Math.sin(now * 0.9 + c.phase);
 
+      let cx = c.x + sq / 2;
+      let cy = c.y + sq / 2;
       let boost = 0;
       for (const r of active) {
         const t = wall - r.t0;
         const radius = t * SPEED;
-        const d = Math.hypot(c.x + sq / 2 - r.x, c.y + sq / 2 - r.y);
+        const d = Math.hypot(cx - r.x, cy - r.y);
         const u = (d - radius) / BAND;
         boost += r.strength * Math.exp(-u * u) * (1 - t / LIFE);
       }
       boost = Math.min(boost, 1.2);
       // The wave is mostly size, a little light: text on top has to stay readable.
-      a = Math.min(0.42, a + boost * 0.2);
-      const s = sq * (1 + boost * 0.38);
-      const o = (s - sq) / 2;
-      ctx.globalAlpha = Math.max(0, a);
-      ctx.fillRect(c.x - o, c.y - o, s, s);
+      a += boost * 0.2;
+      let s = sq * (1 + boost * 0.38);
+
+      if (L.k > 0) {
+        const dx = cx - L.x;
+        const dy = cy - L.y;
+        const u = Math.hypot(dx, dy) / LENS;
+        if (u < 1) {
+          const k = LENS_POWER * L.k;
+          const spread = 1 + k * (1 - u) * (1 - u);
+          cx = L.x + dx * spread;
+          cy = L.y + dy * spread;
+          s *= 1 + k * (1 - u) * (1 - 3 * u);
+          a += 0.1 * (1 - u) * (1 - u) * L.k;
+        }
+      }
+
+      ctx.globalAlpha = Math.max(0, Math.min(0.42, a));
+      ctx.fillRect(cx - s / 2, cy - s / 2, s, s);
     }
     ctx.globalAlpha = 1;
   });
